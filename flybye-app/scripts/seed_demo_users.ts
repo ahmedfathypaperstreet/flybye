@@ -16,7 +16,9 @@
  * schedule it) to keep Discover populated.
  *
  * Demo users all have emails like demo-<slug>@flybye.app, which is how
- * `--remove` finds them.
+ * `--remove` finds them. Each one also gets a canned reply in `demo_personas`,
+ * sent once per conversation 1–2 minutes after someone messages them
+ * (needs migration 20261102000000_demo_replies.sql).
  */
 
 import { createClient } from "@supabase/supabase-js";
@@ -51,46 +53,48 @@ type Persona = {
   industry: string;
   intent: Intent;
   bio: string;
+  /** Canned reply sent once per conversation; {airport} is filled in. */
+  reply?: string;
 };
 
 // One persona per demo user; AIRPORTS.length * 3 of them.
 const PERSONAS: Persona[] = [
-  { name: "Jamie Chen", gender: "women", role: "Product Lead", company: "Northwind Labs", industry: "SaaS", intent: "networking", bio: "Building B2B workflow tools. Happy to swap notes on product-led growth." },
-  { name: "Marcus Bell", gender: "men", role: "VP Sales", company: "Brightline Freight", industry: "Logistics", intent: "partnerships", bio: "Scaling a freight-tech sales team across the East Coast." },
-  { name: "Priya Raman", gender: "women", role: "Founder & CEO", company: "Ledgerly", industry: "Fintech", intent: "partnerships", bio: "Seed-stage fintech for SMB bookkeeping. Always up for a coffee chat." },
-  { name: "Tomás Herrera", gender: "men", role: "Engineering Manager", company: "Cloudpeak", industry: "Cloud infrastructure", intent: "hiring", bio: "Hiring backend and SRE folks. Ask me about remote-first teams." },
-  { name: "Aisha Okafor", gender: "women", role: "Partner", company: "Harbor Ventures", industry: "Venture capital", intent: "networking", bio: "Early-stage investor in climate and health. Between board meetings." },
-  { name: "Daniel Kim", gender: "men", role: "Head of Design", company: "Mosaic Health", industry: "Healthtech", intent: "mentorship", bio: "Design leader. Glad to mentor anyone moving into product design." },
-  { name: "Sofia Rossi", gender: "women", role: "Brand Director", company: "Atelier Nove", industry: "Fashion", intent: "partnerships", bio: "Looking for retail and hospitality brand collaborations." },
-  { name: "Ethan Brooks", gender: "men", role: "Management Consultant", company: "Clearpoint Advisory", industry: "Consulting", intent: "networking", bio: "Operations strategy for mid-market manufacturers." },
-  { name: "Mei Tanaka", gender: "women", role: "Data Science Lead", company: "Quantive", industry: "AI / ML", intent: "hiring", bio: "Hiring ML engineers. Can talk LLM evals for hours." },
-  { name: "Omar Haddad", gender: "men", role: "Regional Director", company: "Gulfstream Hospitality", industry: "Hospitality", intent: "partnerships", bio: "Opening three hotels next year. Keen to meet suppliers and operators." },
-  { name: "Laura Fischer", gender: "women", role: "General Counsel", company: "Vantage Robotics", industry: "Robotics", intent: "mentorship", bio: "In-house counsel at a robotics startup. Happy to help early founders." },
-  { name: "Jordan Price", gender: "men", role: "Account Executive", company: "Signalwave", industry: "Martech", intent: "networking", bio: "On the road most weeks. Always happy to meet fellow road warriors." },
-  { name: "Elena Petrova", gender: "women", role: "CTO", company: "Fieldnote", industry: "Agtech", intent: "hiring", bio: "Building software for farms. Hiring mobile engineers." },
-  { name: "Kwame Mensah", gender: "men", role: "Investment Associate", company: "Meridian Capital", industry: "Private equity", intent: "networking", bio: "Covering consumer and fintech deals. Layover at the gate bar." },
-  { name: "Hannah Weiss", gender: "women", role: "Head of People", company: "Brightpath", industry: "HR tech", intent: "mentorship", bio: "People ops nerd. Ask me about building culture in hybrid teams." },
-  { name: "Luis Ortega", gender: "men", role: "Supply Chain Director", company: "Andes Foods", industry: "Food & beverage", intent: "partnerships", bio: "Sourcing partners across LATAM and the US." },
-  { name: "Grace Liu", gender: "women", role: "Growth Marketing Manager", company: "Pathwise", industry: "Edtech", intent: "networking", bio: "Growth for an edtech platform. Swapping playbooks welcome." },
-  { name: "Ryan O'Connor", gender: "men", role: "Founder", company: "Tidewater Energy", industry: "Climate", intent: "partnerships", bio: "Building grid-scale storage. Looking for utility and project partners." },
-  { name: "Nadia Haddad", gender: "women", role: "Senior Architect", company: "Studio Forma", industry: "Architecture", intent: "networking", bio: "Designing airports, ironically. Happy to talk terminal design." },
-  { name: "Ben Carter", gender: "men", role: "Chief of Staff", company: "Relay Health", industry: "Healthtech", intent: "mentorship", bio: "Ex-consultant turned startup operator. Glad to share what I've learned." },
-  { name: "Isabella Moreau", gender: "women", role: "Creative Director", company: "Maison Lumen", industry: "Media", intent: "partnerships", bio: "Leading campaigns for luxury brands. Open to creative collabs." },
-  { name: "Arjun Mehta", gender: "men", role: "Product Manager", company: "Paycircle", industry: "Fintech", intent: "networking", bio: "Payments PM. Always curious how other teams ship." },
-  { name: "Chloe Martin", gender: "women", role: "Recruiting Lead", company: "Talentbridge", industry: "Recruiting", intent: "hiring", bio: "Recruiting senior engineers and PMs for growth-stage startups." },
-  { name: "Samuel Adeyemi", gender: "men", role: "Solutions Architect", company: "Stackline Cloud", industry: "Cloud infrastructure", intent: "networking", bio: "Helping enterprises migrate to the cloud. Long layover, say hi." },
-  { name: "Yuki Sato", gender: "women", role: "UX Researcher", company: "Kinetic Mobility", industry: "Mobility", intent: "mentorship", bio: "Researching how people move through cities. Happy to mentor." },
-  { name: "Michael Grant", gender: "men", role: "CFO", company: "Northbeam Retail", industry: "Retail", intent: "networking", bio: "Finance leader at a retail chain. Interested in retail-tech." },
-  { name: "Fatima Zahra", gender: "women", role: "Business Development Manager", company: "Oasis Logistics", industry: "Logistics", intent: "partnerships", bio: "Building trade lanes between the Gulf and Europe." },
-  { name: "Lucas Silva", gender: "men", role: "Co-founder", company: "Trailmark", industry: "Travel tech", intent: "partnerships", bio: "Building tools for business travellers. Let's compare notes." },
-  { name: "Olivia Turner", gender: "women", role: "Director of Operations", company: "Crescent Biotech", industry: "Biotech", intent: "networking", bio: "Ops for a clinical-stage biotech. Heading to a conference." },
-  { name: "David Cohen", gender: "men", role: "Angel Investor", company: "Independent", industry: "Venture capital", intent: "mentorship", bio: "Former founder, now angel investing. Glad to give feedback on pitches." },
-  { name: "Zara Ahmed", gender: "women", role: "Software Engineer", company: "Finch AI", industry: "AI / ML", intent: "networking", bio: "Building agents for customer support. Always up for tech talk." },
-  { name: "Henry Walsh", gender: "men", role: "Sales Director", company: "Ironclad Security", industry: "Cybersecurity", intent: "partnerships", bio: "Selling security to banks. Looking for channel partners." },
-  { name: "Ana Costa", gender: "women", role: "Marketing Director", company: "Verde Beverages", industry: "Food & beverage", intent: "partnerships", bio: "Launching our drinks in new markets. Looking for distributors." },
-  { name: "Noah Fischer", gender: "men", role: "Investment Banker", company: "Sterling Partners", industry: "Finance", intent: "networking", bio: "M&A in tech and media. Stuck at the gate, happy to chat." },
-  { name: "Leila Nasser", gender: "women", role: "Head of Partnerships", company: "Skyward Rewards", industry: "Travel tech", intent: "partnerships", bio: "Partnering with airlines and hotels on loyalty." },
-  { name: "Chris Morgan", gender: "men", role: "Founder", company: "Brickstack", industry: "Proptech", intent: "hiring", bio: "Proptech founder hiring a founding engineer." },
+  { name: "Jamie Chen", gender: "women", role: "Product Lead", company: "Northwind Labs", industry: "SaaS", intent: "networking", bio: "Building B2B workflow tools. Happy to swap notes on product-led growth.", reply: "Hey, thanks for reaching out! Killing time at {airport} before my flight. What are you working on these days?" },
+  { name: "Marcus Bell", gender: "men", role: "VP Sales", company: "Brightline Freight", industry: "Logistics", intent: "partnerships", bio: "Scaling a freight-tech sales team across the East Coast.", reply: "Good to hear from you! Between meetings here at {airport}. Always keen to meet people in logistics or sales, what brings you through?" },
+  { name: "Priya Raman", gender: "women", role: "Founder & CEO", company: "Ledgerly", industry: "Fintech", intent: "partnerships", bio: "Seed-stage fintech for SMB bookkeeping. Always up for a coffee chat.", reply: "Hi! Love that FlyBye connected us. I'm grabbing a coffee near my gate at {airport}. Are you in fintech too?" },
+  { name: "Tomás Herrera", gender: "men", role: "Engineering Manager", company: "Cloudpeak", industry: "Cloud infrastructure", intent: "hiring", bio: "Hiring backend and SRE folks. Ask me about remote-first teams.", reply: "Hey! Thanks for the message. Layover at {airport} for a bit. If you know any great backend engineers, I'm all ears." },
+  { name: "Aisha Okafor", gender: "women", role: "Partner", company: "Harbor Ventures", industry: "Venture capital", intent: "networking", bio: "Early-stage investor in climate and health. Between board meetings.", reply: "Hi there, nice to connect! Squeezing in emails at {airport} before boarding. What are you building?" },
+  { name: "Daniel Kim", gender: "men", role: "Head of Design", company: "Mosaic Health", industry: "Healthtech", intent: "mentorship", bio: "Design leader. Glad to mentor anyone moving into product design.", reply: "Hey! Happy to chat. I'm at {airport} for another hour or so. Are you in design or product?" },
+  { name: "Sofia Rossi", gender: "women", role: "Brand Director", company: "Atelier Nove", industry: "Fashion", intent: "partnerships", bio: "Looking for retail and hospitality brand collaborations.", reply: "Ciao! Thanks for saying hi. Just landed at {airport} and looking for good coffee. What industry are you in?" },
+  { name: "Ethan Brooks", gender: "men", role: "Management Consultant", company: "Clearpoint Advisory", industry: "Consulting", intent: "networking", bio: "Operations strategy for mid-market manufacturers.", reply: "Hey, appreciate the message! Heading to a client site, stuck at {airport} for a while. What are you up to?" },
+  { name: "Mei Tanaka", gender: "women", role: "Data Science Lead", company: "Quantive", industry: "AI / ML", intent: "hiring", bio: "Hiring ML engineers. Can talk LLM evals for hours.", reply: "Hi! Nice to meet a fellow traveller. I'm at {airport} on my way to a conference. Do you work in data or AI?" },
+  { name: "Omar Haddad", gender: "men", role: "Regional Director", company: "Gulfstream Hospitality", industry: "Hospitality", intent: "partnerships", bio: "Opening three hotels next year. Keen to meet suppliers and operators.", reply: "Salaam, thanks for reaching out! I'm passing through {airport} on a site visit. What brings you here?" },
+  { name: "Laura Fischer", gender: "women", role: "General Counsel", company: "Vantage Robotics", industry: "Robotics", intent: "mentorship", bio: "In-house counsel at a robotics startup. Happy to help early founders.", reply: "Hi! Thanks for the note. Catching up on contracts at {airport}. Happy to help if you're an early-stage founder." },
+  { name: "Jordan Price", gender: "men", role: "Account Executive", company: "Signalwave", industry: "Martech", intent: "networking", bio: "On the road most weeks. Always happy to meet fellow road warriors.", reply: "Hey, fellow road warrior! I'm at {airport} for a couple of hours. Where are you headed?" },
+  { name: "Elena Petrova", gender: "women", role: "CTO", company: "Fieldnote", industry: "Agtech", intent: "hiring", bio: "Building software for farms. Hiring mobile engineers.", reply: "Hi! Thanks for messaging. Waiting at {airport} for my connection. Do you know any good mobile engineers?" },
+  { name: "Kwame Mensah", gender: "men", role: "Investment Associate", company: "Meridian Capital", industry: "Private equity", intent: "networking", bio: "Covering consumer and fintech deals. Layover at the gate bar.", reply: "Hey! Good timing, I'm at the gate bar at {airport}. What do you do?" },
+  { name: "Hannah Weiss", gender: "women", role: "Head of People", company: "Brightpath", industry: "HR tech", intent: "mentorship", bio: "People ops nerd. Ask me about building culture in hybrid teams.", reply: "Hi, lovely to connect! Grabbing lunch at {airport}. Always curious how other teams run hybrid. How about yours?" },
+  { name: "Luis Ortega", gender: "men", role: "Supply Chain Director", company: "Andes Foods", industry: "Food & beverage", intent: "partnerships", bio: "Sourcing partners across LATAM and the US.", reply: "Hola! Thanks for reaching out. I'm at {airport} on my way to meet suppliers. What line of work are you in?" },
+  { name: "Grace Liu", gender: "women", role: "Growth Marketing Manager", company: "Pathwise", industry: "Edtech", intent: "networking", bio: "Growth for an edtech platform. Swapping playbooks welcome.", reply: "Hey! Thanks for the message. Working from a lounge at {airport} today. Are you in marketing or growth?" },
+  { name: "Ryan O'Connor", gender: "men", role: "Founder", company: "Tidewater Energy", industry: "Climate", intent: "partnerships", bio: "Building grid-scale storage. Looking for utility and project partners.", reply: "Hi! Appreciate you saying hi. Waiting on a delayed flight at {airport}. Are you in energy or climate by any chance?" },
+  { name: "Nadia Haddad", gender: "women", role: "Senior Architect", company: "Studio Forma", industry: "Architecture", intent: "networking", bio: "Designing airports, ironically. Happy to talk terminal design.", reply: "Hi! Funny thing, I design airports and I'm stuck in one: {airport}. What brings you here?" },
+  { name: "Ben Carter", gender: "men", role: "Chief of Staff", company: "Relay Health", industry: "Healthtech", intent: "mentorship", bio: "Ex-consultant turned startup operator. Glad to share what I've learned.", reply: "Hey, thanks for reaching out! I'm at {airport} for a bit. Happy to share notes if you're building a startup." },
+  { name: "Isabella Moreau", gender: "women", role: "Creative Director", company: "Maison Lumen", industry: "Media", intent: "partnerships", bio: "Leading campaigns for luxury brands. Open to creative collabs.", reply: "Bonjour! Thanks for the message. Passing through {airport} on the way to a shoot. What do you do?" },
+  { name: "Arjun Mehta", gender: "men", role: "Product Manager", company: "Paycircle", industry: "Fintech", intent: "networking", bio: "Payments PM. Always curious how other teams ship.", reply: "Hey! Nice to connect. I'm at {airport} heading back from a payments conference. What are you working on?" },
+  { name: "Chloe Martin", gender: "women", role: "Recruiting Lead", company: "Talentbridge", industry: "Recruiting", intent: "hiring", bio: "Recruiting senior engineers and PMs for growth-stage startups.", reply: "Hi! Thanks for messaging. I'm at {airport} between interviews. Are you hiring, or open to new roles?" },
+  { name: "Samuel Adeyemi", gender: "men", role: "Solutions Architect", company: "Stackline Cloud", industry: "Cloud infrastructure", intent: "networking", bio: "Helping enterprises migrate to the cloud. Long layover, say hi.", reply: "Hey, good to hear from you! Long layover at {airport}, so I'm glad for the company. What brings you through?" },
+  { name: "Yuki Sato", gender: "women", role: "UX Researcher", company: "Kinetic Mobility", industry: "Mobility", intent: "mentorship", bio: "Researching how people move through cities. Happy to mentor.", reply: "Hi! Thanks for saying hello. I'm people-watching at {airport} for research, honestly. What do you do?" },
+  { name: "Michael Grant", gender: "men", role: "CFO", company: "Northbeam Retail", industry: "Retail", intent: "networking", bio: "Finance leader at a retail chain. Interested in retail-tech.", reply: "Hello, thanks for reaching out! Waiting for my flight at {airport}. What industry are you in?" },
+  { name: "Fatima Zahra", gender: "women", role: "Business Development Manager", company: "Oasis Logistics", industry: "Logistics", intent: "partnerships", bio: "Building trade lanes between the Gulf and Europe.", reply: "Salaam! Thanks for the message. I'm at {airport} between meetings. Do you work in trade or logistics?" },
+  { name: "Lucas Silva", gender: "men", role: "Co-founder", company: "Trailmark", industry: "Travel tech", intent: "partnerships", bio: "Building tools for business travellers. Let's compare notes.", reply: "Hey! Love meeting people on FlyBye, it's literally what we build for. I'm at {airport} for a while. Where are you headed?" },
+  { name: "Olivia Turner", gender: "women", role: "Director of Operations", company: "Crescent Biotech", industry: "Biotech", intent: "networking", bio: "Ops for a clinical-stage biotech. Heading to a conference.", reply: "Hi! Thanks for reaching out. On my way to a conference via {airport}. What brings you here?" },
+  { name: "David Cohen", gender: "men", role: "Angel Investor", company: "Independent", industry: "Venture capital", intent: "mentorship", bio: "Former founder, now angel investing. Glad to give feedback on pitches.", reply: "Hey, nice to connect! I'm at {airport} for a bit. If you're working on something, I'm happy to hear the pitch." },
+  { name: "Zara Ahmed", gender: "women", role: "Software Engineer", company: "Finch AI", industry: "AI / ML", intent: "networking", bio: "Building agents for customer support. Always up for tech talk.", reply: "Hi! Thanks for the message. Coding at a café in {airport} while I wait. What are you building?" },
+  { name: "Henry Walsh", gender: "men", role: "Sales Director", company: "Ironclad Security", industry: "Cybersecurity", intent: "partnerships", bio: "Selling security to banks. Looking for channel partners.", reply: "Hello! Thanks for reaching out. Stuck at {airport} for a couple of hours. Are you in security or finance?" },
+  { name: "Ana Costa", gender: "women", role: "Marketing Director", company: "Verde Beverages", industry: "Food & beverage", intent: "partnerships", bio: "Launching our drinks in new markets. Looking for distributors.", reply: "Olá! Thanks for saying hi. Passing through {airport} on a market visit. What do you do?" },
+  { name: "Noah Fischer", gender: "men", role: "Investment Banker", company: "Sterling Partners", industry: "Finance", intent: "networking", bio: "M&A in tech and media. Stuck at the gate, happy to chat.", reply: "Hey! Appreciate the message. Stuck at the gate at {airport}, so perfect timing. What are you working on?" },
+  { name: "Leila Nasser", gender: "women", role: "Head of Partnerships", company: "Skyward Rewards", industry: "Travel tech", intent: "partnerships", bio: "Partnering with airlines and hotels on loyalty.", reply: "Hi! Thanks for connecting. I'm at {airport} meeting airline partners. Where are you flying to?" },
+  { name: "Chris Morgan", gender: "men", role: "Founder", company: "Brickstack", industry: "Proptech", intent: "hiring", bio: "Proptech founder hiring a founding engineer.", reply: "Hey, thanks for the message! I'm at {airport} for a bit. Know any great engineers who'd want to found something?" },
 ];
 
 type Demo = Persona & {
@@ -224,6 +228,15 @@ async function seedOne(d: Demo, password: string, existing: Map<string, string>)
     arrival_time: arrival.toISOString(),
   });
   if (flightErr) throw flightErr;
+
+  // Canned auto-reply (see supabase/migrations/20261102000000_demo_replies.sql).
+  if (d.reply) {
+    const { error: replyErr } = await sb.from("demo_personas").upsert({
+      user_id: userId,
+      reply: d.reply.replaceAll("{airport}", d.airport),
+    });
+    if (replyErr) throw replyErr;
+  }
 
   console.log(`  ✓ ${d.name} at ${d.airport}`);
 }
