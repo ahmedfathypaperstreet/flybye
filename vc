@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Vercel CLI pinned to FlyBye's account and team.
+#
+# The global `vercel login` may belong to another account. This wrapper keeps
+# a separate CLI login for the PaperStreet account (in ~/.config/vercel-flybye)
+# and runs every command against the paper-street-ny team, from flybye-webapp/.
+#
+#   ./vc login                  # one-time: sign in as ahmed@paperstreetny.com
+#   ./vc whoami                 # sanity check
+#   ./vc deploy --prod
+#   ./vc domains inspect flybye.app
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")" && pwd)"
+config_dir="${VERCEL_FLYBYE_CONFIG:-$HOME/.config/vercel-flybye}"
+team="paper-street-ny"
+
+mkdir -p "$config_dir"
+cd "$root/flybye-webapp"
+
+case "${1:-}" in
+  login | logout | whoami)
+    exec vercel --global-config "$config_dir" "$@"
+    ;;
+  *)
+    exec vercel --global-config "$config_dir" --scope "$team" "$@"
+    ;;
+esac

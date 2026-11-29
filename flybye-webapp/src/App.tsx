@@ -19,6 +19,7 @@ import Chat from "./pages/Chat.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Terms from "./pages/Terms.tsx";
 import Privacy from "./pages/Privacy.tsx";
+import Support from "./pages/Support.tsx";
 import CommunityGuidelines from "./pages/CommunityGuidelines.tsx";
 import AcceptableUse from "./pages/AcceptableUse.tsx";
 import CookiePolicy from "./pages/CookiePolicy.tsx";
@@ -49,6 +50,7 @@ const App = () => (
             <Route path="/chat/:conversationId" element={<Chat />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/privacy" element={<Privacy />} />
+            <Route path="/support" element={<Support />} />
             <Route path="/community-guidelines" element={<CommunityGuidelines />} />
             <Route path="/acceptable-use" element={<AcceptableUse />} />
             <Route path="/cookie-policy" element={<CookiePolicy />} />
