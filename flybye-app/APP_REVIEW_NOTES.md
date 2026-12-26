@@ -12,7 +12,7 @@ flight, browse other travelers at the same airport, and chat in real time.
 
 TEST ACCOUNT
 Email:    reviewer@flybye.app
-Password: ReviewMe2026!
+Password: <fill in when pasting; never commit it, this repo is public>
 
 If a fresh account is required:
   Tap "Create account" → use any email + password 8+ chars + birthdate before

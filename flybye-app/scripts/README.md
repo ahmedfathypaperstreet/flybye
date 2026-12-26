@@ -22,7 +22,9 @@ export SUPABASE_SERVICE_ROLE_KEY='eyJ...'   # KEEP THIS SECRET
 | `npm run seed -- --remove` | Deletes every `demo-*@flybye.app` user (do this before public launch). |
 | `npm run warm-pois` | Pre-loads the lounges/shops/food cache for the launch airports (Overpass takes 30s+ per airport, so do this before testers arrive). Pass IATA codes to warm specific airports: `npm run warm-pois -- JFK SFO`. |
 
-The reviewer login created by `seed`: `reviewer@flybye.app` / `ReviewMe2026!`.
+`seed` also creates the App Review login, `reviewer@flybye.app`. The first time, set its password with
+`export REVIEWER_PASSWORD='...'`. Keep it in a password manager and in App Store Connect, never in this
+repo, which is public. If the account already exists, `seed` leaves its password alone; change it in Supabase.
 
 ## admin.sh
 

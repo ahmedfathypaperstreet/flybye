@@ -426,7 +426,7 @@ Required script env vars:
 - `SUPABASE_SERVICE_ROLE_KEY`
 - For `admin.sh`, `DATABASE_URL`
 
-The seeded reviewer login is documented in repo files. Do not put service role keys in source control.
+The reviewer login's password is set through `REVIEWER_PASSWORD` when it is created. Do not put it or service role keys in source control.
 
 ## Mobile CI And Release
 

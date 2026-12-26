@@ -8,6 +8,7 @@
  * Run with:
  *   export SUPABASE_URL='https://pngjuliouszzhylkimsd.supabase.co'
  *   export SUPABASE_SERVICE_ROLE_KEY='eyJ...'   # from dashboard → API
+ *   export REVIEWER_PASSWORD='...'              # first run only; never commit it
  *   npm run seed                 # create / refresh
  *   npm run seed -- --remove     # delete every demo-*@flybye.app user
  *
@@ -143,7 +144,8 @@ const REVIEWER: Demo = {
   photoUrl: "https://randomuser.me/api/portraits/men/12.jpg",
   departsInH: 6,
 };
-const REVIEWER_PASSWORD = "ReviewMe2026!";
+// Only needed to create the account; an existing one keeps its password.
+const REVIEWER_PASSWORD = process.env.REVIEWER_PASSWORD ?? "";
 
 async function listAllUsers() {
   const users: { id: string; email?: string }[] = [];
@@ -262,6 +264,11 @@ async function main() {
       .map((u) => [u.email!, u.id] as [string, string]),
   );
 
+  if (!REVIEWER_PASSWORD && !existing.has(REVIEWER.email)) {
+    console.error(`Set REVIEWER_PASSWORD first: ${REVIEWER.email} doesn't exist yet.`);
+    process.exit(1);
+  }
+
   console.log("→ Reviewer");
   await seedOne(REVIEWER, REVIEWER_PASSWORD, existing);
 
@@ -275,7 +282,7 @@ async function main() {
   console.log(
     `\nDone. ${demos.length} demo users across ${AIRPORTS.length} airports, ` +
       `present for ${PRESENCE_DAYS} days.` +
-      `\nReviewer login → ${REVIEWER.email} / ${REVIEWER_PASSWORD}`,
+      `\nReviewer account → ${REVIEWER.email}`,
   );
 }
 
