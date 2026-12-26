@@ -63,8 +63,10 @@ export default defineConfig(({ mode }) => ({
             },
           },
           {
-            // Avatar / profile images
-            urlPattern: ({ request }) => request.destination === "image",
+            // Avatar / profile images. Never ID photos (/admin): those must not
+            // stay on the reviewer's device.
+            urlPattern: ({ request, url }) =>
+              request.destination === "image" && !url.pathname.includes("/id-documents/"),
             handler: "StaleWhileRevalidate",
             options: {
               cacheName: "images",

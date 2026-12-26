@@ -16,6 +16,7 @@ import Profile from "./pages/Profile.tsx";
 import Flights from "./pages/Flights.tsx";
 import Matches from "./pages/Matches.tsx";
 import Chat from "./pages/Chat.tsx";
+import Admin from "./pages/Admin.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Terms from "./pages/Terms.tsx";
 import Privacy from "./pages/Privacy.tsx";
@@ -48,6 +49,7 @@ const App = () => (
             <Route path="/flights" element={<Flights />} />
             <Route path="/matches" element={<Matches />} />
             <Route path="/chat/:conversationId" element={<Chat />} />
+            <Route path="/admin" element={<Admin />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/support" element={<Support />} />

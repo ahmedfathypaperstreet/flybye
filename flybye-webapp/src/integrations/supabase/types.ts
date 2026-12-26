@@ -357,6 +357,32 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_list_verifications: {
+        Args: {
+          p_search?: string
+          p_status?: Database["public"]["Enums"]["verification_status"]
+        }
+        Returns: {
+          display_name: string
+          document_url: string
+          email: string
+          id: string
+          rejection_reason: string | null
+          reviewed_at: string | null
+          status: Database["public"]["Enums"]["verification_status"]
+          submitted_at: string
+        }[]
+      }
+      admin_review_verification: {
+        Args: {
+          p_current_status: Database["public"]["Enums"]["verification_status"]
+          p_decision: Database["public"]["Enums"]["verification_status"]
+          p_document_url: string
+          p_reason?: string
+          p_request_id: string
+        }
+        Returns: undefined
+      }
       delete_account: {
         Args: never
         Returns: undefined
@@ -393,6 +419,10 @@ export type Database = {
       get_or_create_conversation: {
         Args: { other: string }
         Returns: string
+      }
+      is_admin: {
+        Args: never
+        Returns: boolean
       }
       mark_conversation_read: {
         Args: { conv: string }

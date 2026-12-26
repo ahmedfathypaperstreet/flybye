@@ -7,7 +7,9 @@ Both apps (`flybye-webapp`, `flybye-app`) share ONE Supabase project:
 supabase/
 ├── config.toml            # project ref + edge-function settings
 ├── migrations/            # canonical schema (apply via db push or paste)
-│   └── 20260816000000_unified_schema.sql
+│   ├── 20260816000000_unified_schema.sql
+│   ├── …
+│   └── 20261226000000_admin_verification.sql   # /admin page + users can't verify themselves
 ├── apply_fresh.sql        # schema + airport seed WITH a destructive reset preamble
 │                          #   (use only to wipe & rebuild an empty/dev project)
 ├── seed/
@@ -29,6 +31,30 @@ supabase/
     and `http://localhost:8080/**` for local development
 - Google / Apple sign-in on the web: turn each on under **Auth → Providers**. The web app
   hides the buttons for any provider that's off.
+
+## Review ID verifications (`/admin`)
+Admins approve or reject IDs at `https://flybye.app/admin` (sign in with a normal account; everyone
+else gets a 404). The database enforces it: see `migrations/20261226000000_admin_verification.sql`.
+
+Make an existing account an admin, in the SQL Editor. It returns one row when it worked:
+```sql
+insert into public.admins (user_id)
+select id from auth.users where lower(email) = lower('OWNER_EMAIL_HERE')
+returning user_id;
+```
+
+Until that migration was applied, users could mark themselves verified. This lists verified accounts
+that have no approved request, to check by hand (demo profiles without a canned reply show up too):
+```sql
+select p.id, p.display_name, p.created_at
+from public.profiles p
+where p.verified
+  and not exists (select 1 from public.verification_requests r
+                  where r.user_id = p.id and r.status = 'approved')
+  and not exists (select 1 from public.demo_personas d where d.user_id = p.id);
+```
+It can't spot someone who approved their own request. Those rows usually have no `reviewed_at`,
+but so do approvals done by hand without setting it.
 
 ## Deploy edge functions (run from THIS repo root)
 Use `./sb` instead of `supabase` — it pins the CLI to the FlyBye project and
