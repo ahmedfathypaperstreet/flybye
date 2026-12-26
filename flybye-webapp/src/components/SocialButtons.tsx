@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { lovable } from "@/integrations/lovable/index";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { nextRedirectUrl } from "@/lib/authRedirect";
+import { fetchEnabledProviders, type SocialProvider } from "@/lib/socialProviders";
 
 const GoogleIcon = () => (
   <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
@@ -21,27 +22,36 @@ interface SocialButtonsProps {
 }
 
 const SocialButtons = ({ label = "Continue with" }: SocialButtonsProps) => {
-  const [pending, setPending] = useState<"google" | "apple" | null>(null);
+  const [pending, setPending] = useState<SocialProvider | null>(null);
+  const [enabled, setEnabled] = useState<SocialProvider[]>([]);
   const { toast } = useToast();
 
-  const handleOAuth = async (provider: "google" | "apple") => {
+  useEffect(() => {
+    let active = true;
+    fetchEnabledProviders().then((providers) => {
+      if (active) setEnabled(providers);
+    });
+    // Pressing Back from the provider can restore this page from the browser's
+    // cache with the buttons still disabled.
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setPending(null);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      active = false;
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, []);
+
+  const handleOAuth = async (provider: SocialProvider) => {
     setPending(provider);
     try {
-      const result = await lovable.auth.signInWithOAuth(provider, {
-        redirect_uri: nextRedirectUrl(),
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: nextRedirectUrl() },
       });
-      if (result.error) {
-        toast({
-          title: "Sign-in failed",
-          description: result.error.message ?? "Please try again.",
-          variant: "destructive",
-        });
-        setPending(null);
-        return;
-      }
-      // If redirected, browser is leaving — keep button disabled
-      if (result.redirected) return;
-      // Token-based flow succeeded — auth listener will handle navigation
+      if (error) throw error;
+      // The browser is leaving for the provider — keep the buttons disabled.
     } catch (err) {
       toast({
         title: "Sign-in failed",
@@ -51,6 +61,8 @@ const SocialButtons = ({ label = "Continue with" }: SocialButtonsProps) => {
       setPending(null);
     }
   };
+
+  if (enabled.length === 0) return null;
 
   return (
     <div className="space-y-3">
@@ -63,25 +75,29 @@ const SocialButtons = ({ label = "Continue with" }: SocialButtonsProps) => {
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => handleOAuth("google")}
-        disabled={pending !== null}
-        className="w-full flex items-center justify-center gap-2.5 py-3 rounded-xl bg-background border border-border text-foreground font-display font-medium text-sm hover:bg-secondary transition-colors disabled:opacity-50"
-      >
-        <GoogleIcon />
-        {pending === "google" ? "Redirecting…" : `${label} Google`}
-      </button>
+      {enabled.includes("google") && (
+        <button
+          type="button"
+          onClick={() => handleOAuth("google")}
+          disabled={pending !== null}
+          className="w-full flex items-center justify-center gap-2.5 py-3 rounded-xl bg-background border border-border text-foreground font-display font-medium text-sm hover:bg-secondary transition-colors disabled:opacity-50"
+        >
+          <GoogleIcon />
+          {pending === "google" ? "Redirecting…" : `${label} Google`}
+        </button>
+      )}
 
-      <button
-        type="button"
-        onClick={() => handleOAuth("apple")}
-        disabled={pending !== null}
-        className="w-full flex items-center justify-center gap-2.5 py-3 rounded-xl bg-foreground text-background font-display font-medium text-sm hover:opacity-90 transition-opacity disabled:opacity-50"
-      >
-        <AppleIcon />
-        {pending === "apple" ? "Redirecting…" : `${label} Apple`}
-      </button>
+      {enabled.includes("apple") && (
+        <button
+          type="button"
+          onClick={() => handleOAuth("apple")}
+          disabled={pending !== null}
+          className="w-full flex items-center justify-center gap-2.5 py-3 rounded-xl bg-foreground text-background font-display font-medium text-sm hover:opacity-90 transition-opacity disabled:opacity-50"
+        >
+          <AppleIcon />
+          {pending === "apple" ? "Redirecting…" : `${label} Apple`}
+        </button>
+      )}
     </div>
   );
 };

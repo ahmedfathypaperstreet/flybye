@@ -17,12 +17,19 @@ const ResetPassword = () => {
   const { toast } = useToast();
 
   useEffect(() => {
-    // Check for recovery token in URL hash
-    const hash = window.location.hash;
-    if (!hash.includes("type=recovery")) {
+    let active = true;
+    // A bad link comes back with an error in the hash. A good one carries a
+    // token that the Supabase client swaps for a session and then clears from
+    // the URL, so look for the session (getSession waits for that swap).
+    const linkFailed = window.location.hash.includes("error=");
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!active || (session && !linkFailed)) return;
       toast({ title: "Invalid link", description: "This reset link is invalid or expired.", variant: "destructive" });
       navigate("/login");
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, [navigate, toast]);
 
   const handleReset = async (e: React.FormEvent) => {

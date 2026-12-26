@@ -171,12 +171,12 @@ const Profile = () => {
 
   const handleDeleteAccount = async () => {
     setDeleting(true);
-    const { error } = await supabase.rpc("delete_account");
+    const { error } = await supabase.functions.invoke("delete-account", { method: "POST" });
     if (error) {
       setDeleting(false);
       toast({
         title: "Couldn't delete account",
-        description: error.message,
+        description: "Please try again, or contact support.",
         variant: "destructive",
       });
       return;

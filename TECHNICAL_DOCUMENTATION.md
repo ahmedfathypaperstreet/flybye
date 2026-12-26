@@ -593,7 +593,7 @@ Email/password auth:
 
 OAuth:
 
-- `SocialButtons` uses `@lovable.dev/cloud-auth-js`.
+- `SocialButtons` uses `supabase.auth.signInWithOAuth` and only shows providers enabled in Supabase.
 - The wrapper sets Supabase session tokens if the OAuth flow does not redirect.
 
 Important compliance note: Signup does not collect birthdate or record an 18+ attestation. A backend `attestations` table exists, but I did not find UI writing to it.

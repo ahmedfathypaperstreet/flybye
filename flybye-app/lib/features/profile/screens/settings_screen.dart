@@ -89,7 +89,7 @@ class SettingsScreen extends ConsumerWidget {
     final router = GoRouter.of(context);
     final client = ref.read(supabaseClientProvider);
     try {
-      await client.rpc('delete_account');
+      await client.functions.invoke('delete-account');
       await client.auth.signOut();
       messenger.showSnackBar(
         const SnackBar(content: Text('Your account has been deleted.')),
@@ -97,7 +97,11 @@ class SettingsScreen extends ConsumerWidget {
       router.go('/');
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Could not delete account: $e')),
+        const SnackBar(
+          content: Text(
+            'Could not delete your account. Please try again, or contact support.',
+          ),
+        ),
       );
     }
   }
