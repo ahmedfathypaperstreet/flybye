@@ -21,6 +21,8 @@ export interface VerificationStatus {
   state: VerificationState;
   /** Mirrors `profiles.verified` — the gate for messaging. */
   verified: boolean;
+  /** Why the reviewer rejected the ID; only set while `state` is "rejected". */
+  rejectionReason: string | null;
   /** True while the first fetch is in-flight. */
   loading: boolean;
   /** Force a refetch (also used by the "Check now" button). */
@@ -35,6 +37,7 @@ export function useVerificationStatus(): VerificationStatus {
   const online = useOnlineStatus();
   const [state, setState] = useState<VerificationState>("none");
   const [verified, setVerified] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const tickRef = useRef(0);
 
@@ -53,7 +56,20 @@ export function useVerificationStatus(): VerificationStatus {
       return;
     }
 
-    setState((data?.verification_status ?? "none") as VerificationState);
+    const next: VerificationState = data?.verification_status ?? "none";
+    let reason: string | null = null;
+    if (next === "rejected") {
+      // If this fails, the card still shows its general rejection text.
+      const { data: request } = await supabase
+        .from("verification_requests")
+        .select("rejection_reason")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      reason = request?.rejection_reason ?? null;
+    }
+
+    setState(next);
+    setRejectionReason(reason);
     setVerified(data?.verified ?? false);
     setLoading(false);
   };
@@ -83,6 +99,7 @@ export function useVerificationStatus(): VerificationStatus {
   return {
     state,
     verified,
+    rejectionReason,
     loading,
     refresh: fetchOnce,
   };

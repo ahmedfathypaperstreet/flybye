@@ -3,9 +3,8 @@
  *
  * Uploads a government-issued ID photo to the private `id-documents` bucket
  * under the user's folder, then records a `verification_requests` row
- * ({ user_id, document_url, status: 'pending' }) for manual review. When the
- * request is approved, a DB trigger flips `profiles.verified` +
- * `profiles.verification_status`.
+ * ({ user_id, document_url, status: 'pending' }) for manual review. A DB trigger
+ * keeps `profiles.verification_status` (and `profiles.verified`) in step.
  *
  * Files are stored at: id-documents/{user_id}/{filename}
  * RLS ensures only the owner (and service role) can read them.

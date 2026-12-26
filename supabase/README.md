@@ -9,7 +9,8 @@ supabase/
 ├── migrations/            # canonical schema (apply via db push or paste)
 │   ├── 20260816000000_unified_schema.sql
 │   ├── …
-│   └── 20261226000000_admin_verification.sql   # /admin page + users can't verify themselves
+│   ├── 20261226000000_admin_verification.sql   # /admin page + users can't verify themselves
+│   └── 20261226010000_verification_pending.sql # "Under review" after an ID is submitted
 ├── apply_fresh.sql        # schema + airport seed WITH a destructive reset preamble
 │                          #   (use only to wipe & rebuild an empty/dev project)
 ├── seed/
@@ -35,6 +36,10 @@ supabase/
 ## Review ID verifications (`/admin`)
 Admins approve or reject IDs at `https://flybye.app/admin` (sign in with a normal account; everyone
 else gets a 404). The database enforces it: see `migrations/20261226000000_admin_verification.sql`.
+
+Submitting an ID sets `profiles.verification_status` to `pending`
+(`migrations/20261226010000_verification_pending.sql`). Someone already verified who submits again stays
+verified until an admin decides on the new ID; rejecting it removes their verification.
 
 Make an existing account an admin, in the SQL Editor. It returns one row when it worked:
 ```sql

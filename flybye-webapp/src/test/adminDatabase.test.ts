@@ -172,6 +172,59 @@ describe.each(["migrations", "fresh"] as const)("admin verification (%s)", (sche
     });
   });
 
+  // Both apps show profiles.verification_status, so it has to follow the request.
+  describe("the status users see", () => {
+    const status = async (uid: string) => {
+      const { verified, verification_status } = await profile(uid);
+      return { verified, verification_status };
+    };
+    const NONE = { verified: false, verification_status: "none" };
+    const PENDING = { verified: false, verification_status: "pending" };
+    const APPROVED = { verified: true, verification_status: "approved" };
+    const REJECTED = { verified: false, verification_status: "rejected" };
+
+    it("first submit: pending, for that user only", async () => {
+      expect(await status(ANA)).toEqual(NONE);
+      await submit(ANA);
+      expect(await status(ANA)).toEqual(PENDING);
+      expect(await status(BEN)).toEqual(NONE);
+    });
+
+    it("replacing the photo before a review: still pending", async () => {
+      await submit(ANA);
+      await submit(ANA, `${ANA}/id-2.jpg`);
+      expect(await status(ANA)).toEqual(PENDING);
+    });
+
+    it("reject, resubmit, approve", async () => {
+      await submit(ANA);
+      await review(ADMIN, ANA, "rejected", { reason: "Too blurry" });
+      expect(await status(ANA)).toEqual(REJECTED);
+      await submit(ANA, `${ANA}/id-2.jpg`);
+      expect(await status(ANA)).toEqual(PENDING);
+      await review(ADMIN, ANA, "approved");
+      expect(await status(ANA)).toEqual(APPROVED);
+    });
+
+    it("a refused submit changes nothing", async () => {
+      await expect(submit(ANA, `${BEN}/id-1.jpg`)).rejects.toThrow(DENIED);
+      expect(await status(ANA)).toEqual(NONE);
+    });
+
+    it.each([
+      ["approved", null, APPROVED],
+      ["rejected", "Expired ID", REJECTED],
+    ])("a verified user who resubmits stays verified until an admin decides: %s", async (decision, reason, after) => {
+      await submit(ANA);
+      await review(ADMIN, ANA, "approved");
+      await submit(ANA, `${ANA}/id-2.jpg`);
+      expect(await status(ANA)).toEqual(APPROVED);
+      expect((await list(ADMIN, "pending")).map((r) => r.document_url)).toEqual([`${ANA}/id-2.jpg`]);
+      await review(ADMIN, ANA, decision, { reason });
+      expect(await status(ANA)).toEqual(after);
+    });
+  });
+
   describe("non-admins get nothing", () => {
     beforeEach(async () => {
       await submit(ANA);
@@ -277,9 +330,39 @@ describe.each(["migrations", "fresh"] as const)("admin verification (%s)", (sche
   });
 });
 
-it("the migration can be run twice", async () => {
+const migrate = (name: string) => db.exec(readFileSync(`../supabase/migrations/${name}.sql`, "utf8"));
+
+it("the pending migration corrects requests already waiting, and nothing else", async () => {
   await setUp("migrations");
-  await db.exec(readFileSync("../supabase/migrations/20261226000000_admin_verification.sql", "utf8"));
+  await db.query("insert into public.admins (user_id) values ($1)", [ADMIN]);
+  const statuses = async () =>
+    (await db.query("select display_name, verified, verification_status as status from public.profiles order by 1")).rows;
+
+  // Ana waits after a rejection, Ben is verified and waits on a new ID, Owner never submitted.
+  await submit(ANA);
+  await submit(BEN);
+  await review(ADMIN, BEN, "approved");
+  await submit(BEN, `${BEN}/id-2.jpg`);
+  await db.query("update public.profiles set verification_status = 'rejected' where id = $1", [ANA]);
+
+  const expected = [
+    { display_name: "Ana Test", verified: false, status: "pending" },
+    { display_name: "Ben Test", verified: true, status: "approved" },
+    { display_name: "Owner", verified: false, status: "none" },
+  ];
+  await migrate("20261226010000_verification_pending");
+  expect(await statuses()).toEqual(expected);
+
+  // Decided requests are left alone when it runs again.
+  await review(ADMIN, ANA, "rejected", { reason: "Too blurry" });
+  await migrate("20261226010000_verification_pending");
+  expect((await profile(ANA)).verification_status).toBe("rejected");
+});
+
+it("the migrations can be run twice", async () => {
+  await setUp("migrations");
+  await migrate("20261226000000_admin_verification");
+  await migrate("20261226010000_verification_pending");
   await submit(ANA);
   await expect(run(ANA, "update public.profiles set verified = true where id = $1", [ANA])).rejects.toThrow(DENIED);
 });

@@ -64,7 +64,7 @@ const COPY: Record<VerificationState, PresentationCopy> = {
 };
 
 const VerificationStatusCard = () => {
-  const { state, loading, refresh } = useVerificationStatus();
+  const { state, rejectionReason, loading, refresh } = useVerificationStatus();
 
   const copy = COPY[state];
   const { Icon } = copy;
@@ -112,6 +112,12 @@ const VerificationStatusCard = () => {
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
         </button>
       </div>
+
+      {rejectionReason && (
+        <p className="p-3 rounded-xl bg-destructive/10 text-xs leading-relaxed break-words">
+          <strong>Reason:</strong> {rejectionReason}
+        </p>
+      )}
 
       {showUpload && (
         <div className="pt-2">

@@ -43,7 +43,11 @@ const BASE = [
 ];
 const SCHEMAS = {
   before: BASE,
-  migrations: [...BASE, "migrations/20261226000000_admin_verification.sql"],
+  migrations: [
+    ...BASE,
+    "migrations/20261226000000_admin_verification.sql",
+    "migrations/20261226010000_verification_pending.sql",
+  ],
   fresh: ["apply_fresh.sql"],
 };
 
