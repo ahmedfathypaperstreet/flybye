@@ -5,6 +5,10 @@
 The SPA config is in `flybye-webapp/vercel.json` (Vite build + client-side-routing
 rewrites). `.env` is NOT committed, so you MUST set the Supabase vars in Vercel.
 
+Pull requests get a preview build from the repo root, using the root `vercel.json`;
+keep its rewrites in step with `flybye-webapp/vercel.json`. Merging to `main` does
+not deploy: production is released by hand with `./vc deploy --prod`.
+
 ### Option 1 — Vercel CLI (fastest)
 ```bash
 npm i -g vercel
