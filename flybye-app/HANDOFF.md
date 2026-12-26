@@ -27,6 +27,7 @@ The app is **code-complete** for v1 plus the pre-submission UI fixes Apple cares
    cd scripts && npm install
    export SUPABASE_URL='https://pngjuliouszzhylkimsd.supabase.co'
    export SUPABASE_SERVICE_ROLE_KEY='<service-role-key from dashboard>'
+   export REVIEWER_PASSWORD='<App Review login password; first run only>'
    npx ts-node seed_demo_users.ts
    ```
    This creates `reviewer@flybye.app` + 5 demo profiles split between JFK and LAX with photos, active flights, and approved verifications. **Idempotent** — safe to re-run.
