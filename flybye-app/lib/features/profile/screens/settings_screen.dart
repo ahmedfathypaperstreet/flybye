@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/legal_links.dart';
 import '../../../core/supabase_providers.dart';
 import '../../auth/services/auth_service.dart';
 
@@ -33,10 +34,15 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('Help & FAQ'),
             onTap: () => launchUrl(Uri.parse('https://flybye.app/support')),
           ),
-          ListTile(
-            leading: const Icon(Icons.privacy_tip_outlined),
-            title: const Text('Privacy Policy'),
-            onTap: () => launchUrl(Uri.parse('https://flybye.app/privacy')),
+          const ListTile(
+            leading: Icon(Icons.privacy_tip_outlined),
+            title: Text('Privacy Policy'),
+            onTap: openPrivacyPolicy,
+          ),
+          const ListTile(
+            leading: Icon(Icons.description_outlined),
+            title: Text('Terms of Service'),
+            onTap: openTerms,
           ),
           const Divider(),
           ListTile(

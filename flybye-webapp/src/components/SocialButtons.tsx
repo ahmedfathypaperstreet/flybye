@@ -98,6 +98,13 @@ const SocialButtons = ({ label = "Continue with" }: SocialButtonsProps) => {
           {pending === "apple" ? "Redirecting…" : `${label} Apple`}
         </button>
       )}
+
+      {/* The provider creates the account, so there's no form to tick a box on. */}
+      <p className="text-xs text-muted-foreground text-center">
+        By continuing you confirm you're 18 or older and agree to the{" "}
+        <a href="/terms" target="_blank" className="text-primary hover:underline">Terms of Service</a> and{" "}
+        <a href="/privacy" target="_blank" className="text-primary hover:underline">Privacy Policy</a>.
+      </p>
     </div>
   );
 };

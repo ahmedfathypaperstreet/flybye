@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Camera, MapPin, Save, Loader2, Linkedin, Building2, Briefcase, Trash2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -408,6 +408,13 @@ const Profile = () => {
               </>
             )}
           </Button>
+
+          {/* Help and legal */}
+          <nav aria-label="Help and legal" className="glass-card p-6 flex flex-wrap gap-x-6 gap-y-3 text-sm">
+            <Link to="/support" className="text-primary hover:underline">Help &amp; Support</Link>
+            <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>
+            <Link to="/terms" className="text-primary hover:underline">Terms of Service</Link>
+          </nav>
 
           {/* Danger zone — account deletion */}
           <div className="glass-card p-6 border-destructive/30">

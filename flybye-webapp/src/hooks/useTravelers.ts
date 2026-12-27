@@ -3,9 +3,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import defaultAvatar from "@/assets/default-avatar.png";
 import { cacheTravelers, getCachedTravelers } from "@/lib/offlineCache";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Database } from "@/integrations/supabase/types";
 
-type ProfileRow = Tables<"profiles">;
+type ProfileRow = Database["public"]["Functions"]["discover_at_airport"]["Returns"][number];
 
 export interface DiscoverProfile {
   id: string;
@@ -31,7 +31,7 @@ function mapProfile(p: ProfileRow): DiscoverProfile {
     intent: p.intent ?? null,
     verified: p.verified,
     bio: p.bio ?? "",
-    airport: p.current_airport ?? p.home_airport ?? null,
+    airport: p.current_airport,
   };
 }
 
@@ -61,7 +61,7 @@ export function useTravelers() {
       return;
     }
 
-    const mapped = ((data as ProfileRow[]) ?? []).map(mapProfile);
+    const mapped = (data ?? []).map(mapProfile);
     setTravelers(mapped);
     cacheTravelers(mapped);
     setLoading(false);

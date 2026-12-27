@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Mail, Lock, User, Eye, EyeOff } from "lucide-react";
 import Logo from "@/components/Logo";
 import SocialButtons from "@/components/SocialButtons";
@@ -15,6 +16,7 @@ const Signup = () => {
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
   const online = useOnlineStatus();
   const navigate = useNavigate();
@@ -30,6 +32,14 @@ const Signup = () => {
       });
       return;
     }
+    if (!agreed) {
+      toast({
+        title: "One more step",
+        description: "Confirm you're 18 or older and agree to the Terms and Privacy Policy.",
+        variant: "destructive",
+      });
+      return;
+    }
     setLoading(true);
 
     const nextPath = getNextPath();
@@ -37,7 +47,7 @@ const Signup = () => {
       email,
       password,
       options: {
-        data: { display_name: displayName },
+        data: { display_name: displayName, age_and_terms_accepted_at: new Date().toISOString() },
         emailRedirectTo: nextRedirectUrl(),
       },
     });
@@ -114,6 +124,21 @@ const Signup = () => {
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
+            </div>
+
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="agree"
+                checked={agreed}
+                onCheckedChange={(v) => setAgreed(v === true)}
+                className="mt-0.5"
+              />
+              <label htmlFor="agree" className="text-sm text-muted-foreground leading-snug">
+                I'm 18 or older, and I agree to the{" "}
+                <Link to="/terms" target="_blank" className="text-primary hover:underline">Terms of Service</Link>
+                {" "}and{" "}
+                <Link to="/privacy" target="_blank" className="text-primary hover:underline">Privacy Policy</Link>.
+              </label>
             </div>
 
             <button

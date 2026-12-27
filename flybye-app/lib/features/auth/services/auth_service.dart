@@ -21,6 +21,8 @@ class AuthService {
       password: password,
       data: {
         'display_name': displayName.trim(),
+        // The sign-up form requires this box to be ticked.
+        'age_and_terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
       },
     );
   }

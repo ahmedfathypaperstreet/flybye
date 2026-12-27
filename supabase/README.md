@@ -10,7 +10,9 @@ supabase/
 │   ├── 20260816000000_unified_schema.sql
 │   ├── …
 │   ├── 20261226000000_admin_verification.sql   # /admin page + users can't verify themselves
-│   └── 20261226010000_verification_pending.sql # "Under review" after an ID is submitted
+│   ├── 20261226010000_verification_pending.sql # "Under review" after an ID is submitted
+│   ├── 20261226020000_all_airports.sql # 4,135 airports with scheduled flights (OurAirports)
+│   └── 20261227000000_discover_privacy_and_flight_checks.sql # verified-only Discover, private rows, flight checks
 ├── apply_fresh.sql        # schema + airport seed WITH a destructive reset preamble
 │                          #   (use only to wipe & rebuild an empty/dev project)
 ├── seed/
@@ -32,6 +34,11 @@ supabase/
     and `http://localhost:8080/**` for local development
 - Google / Apple sign-in on the web: turn each on under **Auth → Providers**. The web app
   hides the buttons for any provider that's off.
+
+## Airports
+Saving a flight fails unless its airports are in `public.airports`.
+`migrations/20261226020000_all_airports.sql` adds every airport with scheduled flights. `apply_fresh.sql`
+has only the 50 seed airports, so run that file after it. To support another airport, add a row.
 
 ## Review ID verifications (`/admin`)
 Admins approve or reject IDs at `https://flybye.app/admin` (sign in with a normal account; everyone

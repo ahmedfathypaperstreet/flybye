@@ -97,7 +97,7 @@ const Flights = () => {
 
     setSaving(false);
     if (error) {
-      toast({ title: "Error adding flight", description: error.message, variant: "destructive" });
+      toast({ title: "Couldn't add this flight", description: error.message, variant: "destructive" });
     } else {
       toast({ title: "Flight added ✈️" });
       resetForm();
@@ -177,7 +177,7 @@ const Flights = () => {
                         placeholder="LAX"
                         value={departureAirport}
                         onChange={(e) => setDepartureAirport(e.target.value)}
-                        maxLength={10}
+                        maxLength={3}
                         className="bg-secondary border-border uppercase"
                       />
                     </div>
@@ -187,7 +187,7 @@ const Flights = () => {
                         placeholder="NRT"
                         value={arrivalAirport}
                         onChange={(e) => setArrivalAirport(e.target.value)}
-                        maxLength={10}
+                        maxLength={3}
                         className="bg-secondary border-border uppercase"
                       />
                     </div>
@@ -234,7 +234,7 @@ const Flights = () => {
                             placeholder="DXB"
                             value={layoverAirport}
                             onChange={(e) => setLayoverAirport(e.target.value)}
-                            maxLength={10}
+                            maxLength={3}
                             className="bg-secondary border-border uppercase"
                           />
                         </div>

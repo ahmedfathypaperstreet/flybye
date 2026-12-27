@@ -8,7 +8,7 @@ import Navbar from "@/components/Navbar";
 import ConnectionCard from "@/components/ConnectionCard";
 import TerminalMap from "@/components/TerminalMap";
 import { useTravelers } from "@/hooks/useTravelers";
-import { useNearbyFlyers } from "@/hooks/useNearbyFlyers";
+import { useMyAirport } from "@/hooks/useMyAirport";
 import { useVerificationStatus } from "@/hooks/useVerificationStatus";
 import { useToast } from "@/hooks/use-toast";
 import { Users } from "lucide-react";
@@ -18,7 +18,7 @@ const Discover = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { travelers, loading, refresh } = useTravelers();
-  const { userAirport, nearbyCount, loading: nearbyLoading } = useNearbyFlyers();
+  const userAirport = useMyAirport();
   const { verified: isVerified } = useVerificationStatus();
   const [view, setView] = useState<"cards" | "map">("cards");
   const [messagingId, setMessagingId] = useState<string | null>(null);
@@ -152,7 +152,7 @@ const Discover = () => {
         )}
 
         {/* Nearby flyers banner */}
-        {!nearbyLoading && userAirport && nearbyCount > 0 && (
+        {!loading && userAirport && travelers.length > 0 && (
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -164,7 +164,7 @@ const Discover = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-display font-semibold text-foreground">
-                  {nearbyCount}+ professional{nearbyCount !== 1 ? "s" : ""} at {userAirport}
+                  {travelers.length} professional{travelers.length !== 1 ? "s" : ""} at {userAirport}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Active in your terminal right now

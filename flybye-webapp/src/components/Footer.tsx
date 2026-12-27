@@ -13,6 +13,7 @@ const Footer = () => {
     { label: "Safety", to: "/#features" },
     { label: "Testimonials", to: "/#testimonials" },
     { label: "Discover", to: "/discover" },
+    { label: "Help & Support", to: "/support" },
   ];
 
   const legal = [

@@ -41,12 +41,18 @@ const BASE = [
   "migrations/20260816010000_delete_account.sql",
   // 20261102000000_demo_replies.sql needs pg_cron, which PGlite doesn't have.
 ];
+const VERIFICATION = [
+  ...BASE,
+  "migrations/20261226000000_admin_verification.sql",
+  "migrations/20261226010000_verification_pending.sql",
+];
 const SCHEMAS = {
   before: BASE,
+  beforeDiscover: VERIFICATION,
   migrations: [
-    ...BASE,
-    "migrations/20261226000000_admin_verification.sql",
-    "migrations/20261226010000_verification_pending.sql",
+    ...VERIFICATION,
+    "migrations/20261226020000_all_airports.sql",
+    "migrations/20261227000000_discover_privacy_and_flight_checks.sql",
   ],
   fresh: ["apply_fresh.sql"],
 };

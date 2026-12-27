@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/legal_links.dart';
+import '../../../core/theme.dart';
 import '../services/auth_service.dart';
 
 class SignUpScreen extends ConsumerStatefulWidget {
@@ -112,7 +114,49 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                       ? 'At least 8 characters'
                       : null,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
+                FormField<bool>(
+                  initialValue: false,
+                  validator: (v) => v == true
+                      ? null
+                      : 'Confirm your age and agree to continue',
+                  builder: (field) => CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: field.value,
+                    onChanged: field.didChange,
+                    title: const Text(
+                      'I\'m 18 or older, and I agree to the Terms of Service '
+                      'and Privacy Policy.',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: FlyByeColors.foreground,
+                      ),
+                    ),
+                    subtitle: field.hasError
+                        ? Text(
+                            field.errorText!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
+                const Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: openTerms,
+                      child: Text('Terms of Service'),
+                    ),
+                    TextButton(
+                      onPressed: openPrivacyPolicy,
+                      child: Text('Privacy Policy'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 FilledButton(
                   onPressed: _busy ? null : _submit,
                   child: _busy
@@ -125,12 +169,6 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                           ),
                         )
                       : const Text('Continue'),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'By continuing you agree to our Terms and Privacy Policy.',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                  textAlign: TextAlign.center,
                 ),
               ],
             ),

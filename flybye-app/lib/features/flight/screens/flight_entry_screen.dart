@@ -138,9 +138,9 @@ class _FlightEntryScreenState extends ConsumerState<FlightEntryScreen> {
       final layoverMinutes =
           _hasLayover ? int.tryParse(_layoverMinutes.text.trim()) : null;
 
-      // Replace any existing itinerary for this user (single active leg model).
-      await client.from('flights').delete().eq('user_id', uid);
-      await client.from('flights').insert({
+      // The database checks airports and dates and rejects bad ones, so add the
+      // new itinerary before removing the old one (single active leg model).
+      final saved = await client.from('flights').insert({
         'user_id': uid,
         'flight_number':
             _flightNo.text.trim().isEmpty ? null : _flightNo.text.trim().toUpperCase(),
@@ -150,7 +150,12 @@ class _FlightEntryScreenState extends ConsumerState<FlightEntryScreen> {
         'arrival_time': _arrival!.toUtc().toIso8601String(),
         'layover_airport': layoverAirport,
         'layover_duration_minutes': layoverMinutes,
-      });
+      }).select('id').single();
+      await client
+          .from('flights')
+          .delete()
+          .eq('user_id', uid)
+          .neq('id', saved['id'] as String);
 
       // Mirror the active leg into profile presence.
       await client.from('profiles').update({

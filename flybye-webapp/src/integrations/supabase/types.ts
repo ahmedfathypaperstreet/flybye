@@ -393,28 +393,14 @@ export type Database = {
           avatar_url: string | null
           bio: string | null
           company: string | null
-          created_at: string
           current_airport: string | null
           display_name: string
-          home_airport: string | null
           id: string
           industry: string | null
           intent: Database["public"]["Enums"]["networking_intent"] | null
-          is_banned: boolean
-          last_seen_at: string
-          linkedin_url: string | null
-          present_until: string | null
           role: string | null
-          updated_at: string
-          verification_status: Database["public"]["Enums"]["verification_status"]
           verified: boolean
         }[]
-        SetofOptions: {
-          from: "*"
-          to: "profiles"
-          isOneToOne: false
-          isSetofReturn: true
-        }
       }
       get_or_create_conversation: {
         Args: { other: string }
