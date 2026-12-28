@@ -42,8 +42,8 @@ const COPY: Record<VerificationState, PresentationCopy> = {
     description:
       "We've received your ID and are reviewing it. This usually takes under 24 hours.",
     Icon: Clock,
-    pillClass: "bg-accent/15 text-accent-foreground border-accent/30",
-    iconClass: "text-accent",
+    pillClass: "bg-accent text-accent-foreground border-accent",
+    iconClass: "text-accent-foreground",
   },
   approved: {
     label: "Verified ✓",
