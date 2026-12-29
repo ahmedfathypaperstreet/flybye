@@ -1,9 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { state } = vi.hoisted(() => ({
-  state: { profile: {} as Record<string, unknown>, travelers: [] as Record<string, unknown>[] },
+  state: { profile: {} as Record<string, unknown>, travelers: [] as Record<string, unknown>[], saved: [] as Record<string, unknown>[] },
 }));
 vi.mock("@/integrations/supabase/client", () => {
   const query = {
@@ -11,7 +11,10 @@ vi.mock("@/integrations/supabase/client", () => {
     eq: () => query,
     maybeSingle: async () => ({ data: state.profile, error: null }),
   };
-  return { supabase: { from: () => query, rpc: async () => ({ data: state.travelers, error: null }) } };
+  const update = (row: Record<string, unknown>) => ({
+    eq: async () => { state.saved.push(row); return { error: null }; },
+  });
+  return { supabase: { from: () => ({ ...query, update }), rpc: async () => ({ data: state.travelers, error: null }) } };
 });
 const user = { id: "ana-1" };
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user, loading: false, signOut: vi.fn() }) }));
@@ -55,4 +58,23 @@ it("Profile links to help, privacy and terms", async () => {
   render(<MemoryRouter><Profile /></MemoryRouter>);
   const links = within(await screen.findByRole("navigation", { name: "Help and legal" })).getAllByRole("link");
   expect(links.map((l) => l.getAttribute("href"))).toEqual(["/support", "/privacy", "/terms"]);
+});
+
+it("Profile stops a bad LinkedIn link and saves a good one as https", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  state.profile = { display_name: "Ana" };
+  state.saved = [];
+  render(<MemoryRouter><Profile /></MemoryRouter>);
+  const field = await screen.findByLabelText(/LinkedIn URL/);
+  const save = screen.getByRole("button", { name: /save/i });
+
+  fireEvent.change(field, { target: { value: "javascript:alert(1)" } });
+  fireEvent.click(save);
+  expect(state.saved).toEqual([]);
+
+  fireEvent.change(field, { target: { value: "linkedin.com/in/ana" } });
+  fireEvent.click(save);
+  await waitFor(() => expect(state.saved).toHaveLength(1));
+  expect(state.saved[0].linkedin_url).toBe("https://linkedin.com/in/ana");
+  await waitFor(() => expect(field).toHaveValue("https://linkedin.com/in/ana"));
 });

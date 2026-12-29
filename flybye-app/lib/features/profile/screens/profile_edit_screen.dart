@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/linkedin.dart';
 import '../../../core/photo_picker.dart';
 import '../../../core/theme.dart';
 import '../data/profile_repo.dart';
@@ -85,6 +86,12 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       );
       return;
     }
+    if (!isValidLinkedin(_linkedin.text)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(linkedinError)),
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
       final repo = ref.read(profileRepoProvider);
@@ -104,7 +111,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
         company: nullIfEmpty(_company.text),
         industry: nullIfEmpty(_industry.text),
         intent: _intent,
-        linkedinUrl: nullIfEmpty(_linkedin.text),
+        linkedinUrl: normalizeLinkedin(_linkedin.text),
         bio: nullIfEmpty(_bio.text),
         homeAirport: _homeAirport.text.trim().isEmpty
             ? null

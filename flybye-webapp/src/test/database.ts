@@ -53,6 +53,7 @@ const SCHEMAS = {
     ...VERIFICATION,
     "migrations/20261226020000_all_airports.sql",
     "migrations/20261227000000_discover_privacy_and_flight_checks.sql",
+    "migrations/20261228000000_linkedin_check.sql",
   ],
   fresh: ["apply_fresh.sql"],
 };

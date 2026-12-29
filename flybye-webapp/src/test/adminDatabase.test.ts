@@ -145,7 +145,7 @@ describe.each(["migrations", "fresh"] as const)("admin verification (%s)", (sche
   describe("what users do today still works", () => {
     it("editing every profile field either app writes", async () => {
       await run(ANA, `update public.profiles set display_name = 'Ana', role = 'PM', company = 'Acme',
-        industry = 'Tech', intent = 'hiring', linkedin_url = 'x', bio = 'hi', avatar_url = 'a',
+        industry = 'Tech', intent = 'hiring', linkedin_url = 'https://linkedin.com/in/ana', bio = 'hi', avatar_url = 'a',
         home_airport = 'JFK', current_airport = 'LHR', present_until = now() where id = $1`, [ANA]);
       await run(ANA, "select public.touch_last_seen()");
       expect(await profile(ANA)).toMatchObject({ display_name: "Ana", current_airport: "LHR", home_airport: "JFK" });

@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import { Camera, MapPin, Save, Loader2, Linkedin, Building2, Briefcase, Trash2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { LINKEDIN_ERROR, parseLinkedinUrl } from "@/lib/linkedin";
 import { supabase } from "@/integrations/supabase/client";
 import Navbar from "@/components/Navbar";
 import { useToast } from "@/hooks/use-toast";
@@ -143,6 +144,11 @@ const Profile = () => {
 
   const handleSave = async () => {
     if (!user) return;
+    const linkedin = parseLinkedinUrl(linkedinUrl);
+    if (linkedin === undefined) {
+      toast({ title: "Check your LinkedIn link", description: LINKEDIN_ERROR, variant: "destructive" });
+      return;
+    }
     setSaving(true);
 
     const { error } = await supabase
@@ -153,7 +159,7 @@ const Profile = () => {
         company: company.trim() || null,
         industry: industry.trim() || null,
         intent: intent || null,
-        linkedin_url: linkedinUrl.trim() || null,
+        linkedin_url: linkedin,
         bio: bio.trim() || null,
         avatar_url: avatarUrl.trim() || null,
         home_airport: homeAirport.trim().toUpperCase() || null,
@@ -165,6 +171,7 @@ const Profile = () => {
     if (error) {
       toast({ title: "Error saving profile", description: error.message, variant: "destructive" });
     } else {
+      setLinkedinUrl(linkedin ?? "");
       toast({ title: "Profile updated ✈️", description: "Your changes have been saved." });
     }
   };
