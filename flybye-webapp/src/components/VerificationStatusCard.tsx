@@ -6,6 +6,7 @@
  * user is unverified or was rejected, it surfaces the ID upload flow
  * (uploads to `id-documents` and records a `verification_requests` row).
  */
+import { format } from "date-fns";
 import { motion } from "framer-motion";
 import {
   ShieldCheck,
@@ -28,11 +29,19 @@ interface PresentationCopy {
   iconClass: string;
 }
 
+const UNKNOWN: PresentationCopy = {
+  label: "Checking…",
+  description: "Looking up your verification status.",
+  Icon: ShieldQuestion,
+  pillClass: "bg-muted text-muted-foreground border-border",
+  iconClass: "text-muted-foreground",
+};
+
 const COPY: Record<VerificationState, PresentationCopy> = {
   none: {
     label: "Not verified",
     description:
-      "Verify your government-issued ID to unlock messaging. Takes about a minute.",
+      "Upload your government-issued ID to message people and appear in Discover. Our team checks every ID by hand.",
     Icon: ShieldQuestion,
     pillClass: "bg-muted text-muted-foreground border-border",
     iconClass: "text-muted-foreground",
@@ -40,7 +49,7 @@ const COPY: Record<VerificationState, PresentationCopy> = {
   pending: {
     label: "Under review",
     description:
-      "We've received your ID and are reviewing it. This usually takes under 24 hours.",
+      "We have your ID and our team will check it by hand. You'll see the result here.",
     Icon: Clock,
     pillClass: "bg-accent text-accent-foreground border-accent",
     iconClass: "text-accent-foreground",
@@ -64,11 +73,16 @@ const COPY: Record<VerificationState, PresentationCopy> = {
 };
 
 const VerificationStatusCard = () => {
-  const { state, rejectionReason, loading, refresh } = useVerificationStatus();
+  const { known, state, rejectionReason, submittedAt, loading, refresh } = useVerificationStatus();
 
-  const copy = COPY[state];
+  // Never "Not verified" before we know: an ID sent earlier would seem lost.
+  const copy = known
+    ? COPY[state]
+    : loading
+      ? UNKNOWN
+      : { ...UNKNOWN, label: "Unknown", description: "Couldn't load your verification status. Check your connection and try again." };
   const { Icon } = copy;
-  const showUpload = state === "none" || state === "rejected";
+  const showUpload = known && (state === "none" || state === "rejected");
 
   return (
     <motion.section
@@ -100,6 +114,9 @@ const VerificationStatusCard = () => {
           <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
             {copy.description}
           </p>
+          {submittedAt && (
+            <p className="text-xs mt-1">ID received on {format(new Date(submittedAt), "MMM d, yyyy")}.</p>
+          )}
         </div>
         <button
           type="button"
@@ -125,7 +142,7 @@ const VerificationStatusCard = () => {
         </div>
       )}
 
-      {state === "none" && (
+      {known && state === "none" && (
         <div className="pt-2 border-t border-border/50">
           <p className="text-[11px] text-muted-foreground leading-relaxed">
             <strong className="text-foreground">No ID? You can still browse.</strong> See who's

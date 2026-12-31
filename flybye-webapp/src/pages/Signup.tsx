@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { getNextPath, nextRedirectUrl } from "@/lib/authRedirect";
+import { isBlank } from "@/lib/profile";
 import { CloudOff } from "lucide-react";
 
 const Signup = () => {
@@ -38,6 +39,10 @@ const Signup = () => {
         description: "Confirm you're 18 or older and agree to the Terms and Privacy Policy.",
         variant: "destructive",
       });
+      return;
+    }
+    if (isBlank(displayName)) {
+      toast({ title: "Add your name", variant: "destructive" });
       return;
     }
     setLoading(true);

@@ -1,10 +1,13 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Link, useNavigate } from "react-router-dom";
-import { Camera, MapPin, Save, Loader2, Linkedin, Building2, Briefcase, Trash2 } from "lucide-react";
+import { Link, useBlocker, useNavigate } from "react-router-dom";
+import { Camera, EyeOff, MapPin, Save, Loader2, Linkedin, Building2, Briefcase, Trash2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { toHeadshot } from "@/lib/headshot";
+import { avatarSrc } from "@/lib/avatar";
+import { errorText } from "@/lib/errors";
+import { MIN_SIDE, PhotoTooSmall, toHeadshot } from "@/lib/headshot";
 import { NO_AIRPORT, resolveAirport, type Airport } from "@/lib/airports";
+import { isBlank, listInWords, missingForDiscover } from "@/lib/profile";
 import { LINKEDIN_ERROR, parseLinkedinUrl } from "@/lib/linkedin";
 import { supabase } from "@/integrations/supabase/client";
 import AirportInput from "@/components/AirportInput";
@@ -46,6 +49,26 @@ const INTENT_OPTIONS: { value: NetworkingIntent; label: string }[] = [
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB
 
+const EMPTY_FORM = {
+  displayName: "",
+  role: "",
+  company: "",
+  industry: "",
+  intent: "" as NetworkingIntent | "",
+  linkedinUrl: "",
+  bio: "",
+  avatarUrl: "",
+  homeAirport: NO_AIRPORT,
+};
+type Form = typeof EMPTY_FORM;
+
+/** Two forms with the same key save the same profile. */
+const keyOf = ({ homeAirport, ...texts }: Form) =>
+  JSON.stringify([...Object.values(texts).map((t) => t.trim()), homeAirport.text.trim().toUpperCase()]);
+
+const missingIn = (f: Form) =>
+  missingForDiscover({ display_name: f.displayName, avatar_url: f.avatarUrl, role: f.role, company: f.company });
+
 const Profile = () => {
   const { user, loading: authLoading, signOut } = useAuth();
   const navigate = useNavigate();
@@ -53,54 +76,74 @@ const Profile = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const [displayName, setDisplayName] = useState("");
-  const [role, setRole] = useState("");
-  const [company, setCompany] = useState("");
-  const [industry, setIndustry] = useState("");
-  const [intent, setIntent] = useState<NetworkingIntent | "">("");
-  const [linkedinUrl, setLinkedinUrl] = useState("");
-  const [bio, setBio] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState("");
-  const [homeAirport, setHomeAirport] = useState(NO_AIRPORT);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [saved, setSaved] = useState(EMPTY_FORM); // what the database has
+  const set = <K extends keyof Form>(field: K, value: Form[K]) => setForm((f) => ({ ...f, [field]: value }));
+  const { displayName, role, company, industry, intent, linkedinUrl, bio, avatarUrl, homeAirport } = form;
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Not the user object: it's replaced whenever the tab regains focus, and
+  // reloading the profile then would undo what's been typed.
+  const userId = user?.id;
+
+  const changed = keyOf(form) !== keyOf(saved);
+  const unsaved = !!userId && !deleting && (changed || uploadingAvatar);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => unsaved && currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  // Closing or reloading the tab: the browser shows its own question.
   useEffect(() => {
-    if (!authLoading && !user) {
+    if (!unsaved) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [unsaved]);
+
+  useEffect(() => {
+    if (!authLoading && !userId) {
       navigate("/login");
     }
-  }, [authLoading, user, navigate]);
+  }, [authLoading, userId, navigate]);
+
+  const fetchProfile = useCallback(async () => {
+    if (!userId) return;
+    setLoadingProfile(true);
+    const { data, error } = await supabase
+      .from("profiles")
+      .select(
+        "display_name, role, company, industry, intent, linkedin_url, bio, avatar_url, home_airport",
+      )
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (data) {
+      const loaded: Form = {
+        displayName: data.display_name ?? "",
+        role: data.role ?? "",
+        company: data.company ?? "",
+        industry: data.industry ?? "",
+        intent: data.intent ?? "",
+        linkedinUrl: data.linkedin_url ?? "",
+        bio: data.bio ?? "",
+        avatarUrl: data.avatar_url ?? "",
+        homeAirport: { text: data.home_airport ?? "", airport: null },
+      };
+      setForm(loaded);
+      setSaved(loaded);
+    }
+    if (error) console.error("Error fetching profile:", error);
+    // An empty form would look like a lost profile, and saving it would make it one.
+    setLoadFailed(!data);
+    setLoadingProfile(false);
+  }, [userId]);
 
   useEffect(() => {
-    if (!user) return;
-
-    const fetchProfile = async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select(
-          "display_name, role, company, industry, intent, linkedin_url, bio, avatar_url, home_airport",
-        )
-        .eq("id", user.id)
-        .maybeSingle();
-
-      if (data) {
-        setDisplayName(data.display_name ?? "");
-        setRole(data.role ?? "");
-        setCompany(data.company ?? "");
-        setIndustry(data.industry ?? "");
-        setIntent((data.intent as NetworkingIntent | null) ?? "");
-        setLinkedinUrl(data.linkedin_url ?? "");
-        setBio(data.bio ?? "");
-        setAvatarUrl(data.avatar_url ?? "");
-        setHomeAirport({ text: data.home_airport ?? "", airport: null });
-      }
-      if (error) console.error("Error fetching profile:", error);
-      setLoadingProfile(false);
-    };
-
     fetchProfile();
-  }, [user]);
+  }, [fetchProfile]);
 
   const handleAvatarSelect = async (file: File) => {
     if (!user) return;
@@ -125,11 +168,18 @@ const Profile = () => {
     let photo: Blob;
     try {
       photo = await toHeadshot(file);
-    } catch {
+    } catch (error) {
       setUploadingAvatar(false);
       toast({
-        title: "Couldn't read that image",
-        description: "Please use a JPG, PNG, or WEBP photo.",
+        ...(error instanceof PhotoTooSmall
+          ? {
+              title: "That photo is too small",
+              description: `It would look blurred. Use one that's at least ${MIN_SIDE} pixels wide and tall.`,
+            }
+          : {
+              title: "Couldn't read that image",
+              description: "Please use a JPG, PNG, or WEBP photo.",
+            }),
         variant: "destructive",
       });
       return;
@@ -144,20 +194,24 @@ const Profile = () => {
       setUploadingAvatar(false);
       toast({
         title: "Couldn't upload photo",
-        description: uploadError.message,
+        description: errorText(uploadError),
         variant: "destructive",
       });
       return;
     }
 
     const { data: pub } = supabase.storage.from("avatars").getPublicUrl(path);
-    setAvatarUrl(pub.publicUrl);
+    set("avatarUrl", pub.publicUrl);
     setUploadingAvatar(false);
     toast({ title: "Photo uploaded ✓", description: "Save your profile to keep it." });
   };
 
   const handleSave = async () => {
-    if (!user) return;
+    if (!user || !changed) return;
+    if (isBlank(displayName)) {
+      toast({ title: "Add your name", description: "Your profile needs a display name.", variant: "destructive" });
+      return;
+    }
     const linkedin = parseLinkedinUrl(linkedinUrl);
     if (linkedin === undefined) {
       toast({ title: "Check your LinkedIn link", description: LINKEDIN_ERROR, variant: "destructive" });
@@ -170,7 +224,7 @@ const Profile = () => {
     } catch {
       setSaving(false);
       toast({
-        title: "Error saving profile",
+        title: "Couldn't save your profile",
         description: "Couldn't check your home airport. Check your connection and try again.",
         variant: "destructive",
       });
@@ -204,11 +258,25 @@ const Profile = () => {
     setSaving(false);
 
     if (error) {
-      toast({ title: "Error saving profile", description: error.message, variant: "destructive" });
-    } else {
-      setLinkedinUrl(linkedin ?? "");
-      toast({ title: "Profile updated ✈️", description: "Your changes have been saved." });
+      toast({ title: "Couldn't save your profile", description: errorText(error), variant: "destructive" });
+      return;
     }
+    const now: Form = {
+      ...form,
+      linkedinUrl: linkedin ?? "",
+      homeAirport: home ? { text: home.iata_code, airport: home } : NO_AIRPORT,
+    };
+    setSaved(now);
+    setForm((current) => (current === form ? now : current)); // unless edited meanwhile
+    const missing = missingIn(now);
+    toast(
+      missing.length
+        ? {
+            title: "Profile saved, but not in Discover yet",
+            description: `Add ${listInWords(missing)} so other people can see you there.`,
+          }
+        : { title: "Profile updated ✈️", description: "Your changes have been saved." },
+    );
   };
 
   const handleDeleteAccount = async () => {
@@ -239,6 +307,21 @@ const Profile = () => {
     );
   }
 
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Navbar />
+        <div role="alert" className="flex flex-col items-center justify-center gap-4 min-h-screen px-6 text-center">
+          <p className="text-muted-foreground">Couldn't load your profile. Check your connection and try again.</p>
+          <Button variant="outline" onClick={fetchProfile}>Try again</Button>
+        </div>
+      </div>
+    );
+  }
+
+  const missing = missingIn(form);
+  const needed = <span className="font-normal text-xs text-muted-foreground">(needed for Discover)</span>;
+
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
@@ -257,6 +340,20 @@ const Profile = () => {
             </p>
           </div>
 
+          {missingIn(saved).length > 0 && (
+            <section aria-label="Discover" className="glass-card p-5 flex items-start gap-3">
+              <EyeOff className="w-5 h-5 shrink-0 text-accent" aria-hidden="true" />
+              <div className="min-w-0">
+                <h2 className="text-sm font-display font-semibold">Other people can't see you in Discover yet</h2>
+                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                  {missing.length
+                    ? `Still needed: ${listInWords(missing)}.`
+                    : "Your profile has everything it needs. Save it to finish."}
+                </p>
+              </div>
+            </section>
+          )}
+
           {/* ID verification status */}
           <VerificationStatusCard />
 
@@ -269,7 +366,7 @@ const Profile = () => {
               className="relative w-24 h-24 rounded-full overflow-hidden border-2 border-border bg-secondary group"
             >
               {avatarUrl ? (
-                <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                <img src={avatarSrc(avatarUrl)!} alt="Avatar" className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
                   <Camera className="w-8 h-8 text-muted-foreground" />
@@ -300,20 +397,21 @@ const Profile = () => {
               disabled={uploadingAvatar}
               className="text-xs font-display font-semibold text-primary hover:underline disabled:opacity-50"
             >
-              {uploadingAvatar ? "Uploading…" : "Upload a photo"}
+              {uploadingAvatar ? "Uploading…" : avatarUrl ? "Change photo" : "Upload a photo"}
             </button>
+            {!avatarUrl && <p className="text-xs text-muted-foreground">Needed for Discover</p>}
           </div>
 
           {/* Form */}
           <div className="glass-card p-6 space-y-5">
             {/* Display Name */}
             <div className="space-y-2">
-              <Label htmlFor="displayName" className="text-sm font-medium">Display Name</Label>
+              <Label htmlFor="displayName" className="text-sm font-medium">Display Name (required)</Label>
               <Input
                 id="displayName"
                 placeholder="Your name"
                 value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
+                onChange={(e) => set("displayName", e.target.value)}
                 maxLength={60}
                 className="bg-secondary border-border"
               />
@@ -323,14 +421,14 @@ const Profile = () => {
             <div className="space-y-2">
               <Label htmlFor="role" className="text-sm font-medium">
                 <span className="inline-flex items-center gap-1.5">
-                  <Briefcase className="w-3.5 h-3.5" /> Role / Title
+                  <Briefcase className="w-3.5 h-3.5" /> Role / Title {needed}
                 </span>
               </Label>
               <Input
                 id="role"
                 placeholder="e.g. Product Lead"
                 value={role}
-                onChange={(e) => setRole(e.target.value)}
+                onChange={(e) => set("role", e.target.value)}
                 maxLength={80}
                 className="bg-secondary border-border"
               />
@@ -340,14 +438,14 @@ const Profile = () => {
             <div className="space-y-2">
               <Label htmlFor="company" className="text-sm font-medium">
                 <span className="inline-flex items-center gap-1.5">
-                  <Building2 className="w-3.5 h-3.5" /> Company
+                  <Building2 className="w-3.5 h-3.5" /> Company {needed}
                 </span>
               </Label>
               <Input
                 id="company"
                 placeholder="e.g. Acme Inc."
                 value={company}
-                onChange={(e) => setCompany(e.target.value)}
+                onChange={(e) => set("company", e.target.value)}
                 maxLength={80}
                 className="bg-secondary border-border"
               />
@@ -360,7 +458,7 @@ const Profile = () => {
                 id="industry"
                 placeholder="e.g. Fintech, Healthcare, SaaS"
                 value={industry}
-                onChange={(e) => setIndustry(e.target.value)}
+                onChange={(e) => set("industry", e.target.value)}
                 maxLength={80}
                 className="bg-secondary border-border"
               />
@@ -371,7 +469,7 @@ const Profile = () => {
               <Label className="text-sm font-medium">I'm here for</Label>
               <Select
                 value={intent}
-                onValueChange={(v) => setIntent(v as NetworkingIntent)}
+                onValueChange={(v) => set("intent", v as NetworkingIntent)}
               >
                 <SelectTrigger className="bg-secondary border-border">
                   <SelectValue placeholder="Select what you're looking for" />
@@ -397,7 +495,7 @@ const Profile = () => {
                 id="linkedin"
                 placeholder="https://linkedin.com/in/you"
                 value={linkedinUrl}
-                onChange={(e) => setLinkedinUrl(e.target.value)}
+                onChange={(e) => set("linkedinUrl", e.target.value)}
                 className="bg-secondary border-border"
               />
             </div>
@@ -409,7 +507,7 @@ const Profile = () => {
                 id="bio"
                 placeholder="Tell other professionals about yourself..."
                 value={bio}
-                onChange={(e) => setBio(e.target.value)}
+                onChange={(e) => set("bio", e.target.value)}
                 maxLength={400}
                 rows={3}
                 className="bg-secondary border-border resize-none"
@@ -428,7 +526,7 @@ const Profile = () => {
                 id="homeAirport"
                 placeholder="City or code, e.g. JFK"
                 value={homeAirport}
-                onChange={setHomeAirport}
+                onChange={(value) => set("homeAirport", value)}
               />
             </div>
           </div>
@@ -436,7 +534,7 @@ const Profile = () => {
           {/* Save */}
           <Button
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || uploadingAvatar || !changed}
             className="w-full h-12 text-sm font-display font-semibold glow-primary"
           >
             {saving ? (
@@ -444,7 +542,7 @@ const Profile = () => {
             ) : (
               <>
                 <Save className="w-4 h-4" />
-                Save Profile
+                {changed ? "Save Profile" : "No changes to save"}
               </>
             )}
           </Button>
@@ -492,6 +590,21 @@ const Profile = () => {
           </div>
         </motion.div>
       </div>
+
+      <AlertDialog open={blocker.state === "blocked"}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You've changed your profile but haven't saved it. If you leave now, those changes are lost.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => blocker.reset?.()}>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={() => blocker.proceed?.()}>Leave without saving</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

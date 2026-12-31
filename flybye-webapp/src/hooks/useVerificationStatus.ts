@@ -17,12 +17,16 @@ import { useOnlineStatus } from "./useOnlineStatus";
 export type VerificationState = "none" | "pending" | "approved" | "rejected";
 
 export interface VerificationStatus {
+  /** False until the status has been loaded; `state` means nothing before that. */
+  known: boolean;
   /** Resolved status from `profiles.verification_status`. */
   state: VerificationState;
   /** Mirrors `profiles.verified` — the gate for messaging. */
   verified: boolean;
   /** Why the reviewer rejected the ID; only set while `state` is "rejected". */
   rejectionReason: string | null;
+  /** When the ID now under review was submitted. */
+  submittedAt: string | null;
   /** True while the first fetch is in-flight. */
   loading: boolean;
   /** Force a refetch (also used by the "Check now" button). */
@@ -36,7 +40,9 @@ export function useVerificationStatus(): VerificationStatus {
   const { user } = useAuth();
   const online = useOnlineStatus();
   const [state, setState] = useState<VerificationState>("none");
+  const [known, setKnown] = useState(false);
   const [verified, setVerified] = useState(false);
+  const [submittedAt, setSubmittedAt] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const tickRef = useRef(0);
@@ -58,17 +64,21 @@ export function useVerificationStatus(): VerificationStatus {
 
     const next: VerificationState = data?.verification_status ?? "none";
     let reason: string | null = null;
-    if (next === "rejected") {
-      // If this fails, the card still shows its general rejection text.
+    let submitted: string | null = null;
+    if (next === "rejected" || next === "pending") {
+      // If this fails, the card still shows its general text.
       const { data: request } = await supabase
         .from("verification_requests")
-        .select("rejection_reason")
+        .select("rejection_reason, created_at")
         .eq("user_id", user.id)
         .maybeSingle();
-      reason = request?.rejection_reason ?? null;
+      if (next === "rejected") reason = request?.rejection_reason ?? null;
+      else submitted = request?.created_at ?? null;
     }
 
     setState(next);
+    setKnown(true);
+    setSubmittedAt(submitted);
     setRejectionReason(reason);
     setVerified(data?.verified ?? false);
     setLoading(false);
@@ -97,9 +107,11 @@ export function useVerificationStatus(): VerificationStatus {
   }, [user?.id, state]);
 
   return {
+    known,
     state,
     verified,
     rejectionReason,
+    submittedAt,
     loading,
     refresh: fetchOnce,
   };

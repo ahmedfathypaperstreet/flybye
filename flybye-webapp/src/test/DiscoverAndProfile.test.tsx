@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { state } = vi.hoisted(() => ({
@@ -14,7 +14,10 @@ vi.mock("@/integrations/supabase/client", () => {
   const update = (row: Record<string, unknown>) => ({
     eq: async () => { state.saved.push(row); return { error: null }; },
   });
-  return { supabase: { from: () => ({ ...query, update }), rpc: async () => ({ data: state.travelers, error: null }) } };
+  const storage = {
+    from: (bucket: string) => ({ getPublicUrl: (path: string) => ({ data: { publicUrl: `https://files.test/${bucket}/${path}` } }) }),
+  };
+  return { supabase: { from: () => ({ ...query, update }), rpc: async () => ({ data: state.travelers, error: null }), storage } };
 });
 const user = { id: "ana-1" };
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user, loading: false, signOut: vi.fn() }) }));
@@ -44,6 +47,29 @@ describe("Discover", () => {
     expect(screen.getByText("1 verified professional at your terminal")).toBeInTheDocument();
   });
 
+  it("shows photos from both apps, and says what your own profile still needs", async () => {
+    state.profile = { ...state.profile, display_name: "Ana", avatar_url: " ", role: "PM", company: null };
+    state.travelers = [
+      { ...ben, avatar_url: "ben-1/avatar.jpg" },
+      { ...ben, id: "cat-1", display_name: "Cat", avatar_url: "https://x.test/cat.jpg" },
+    ];
+    render(<MemoryRouter><Discover /></MemoryRouter>);
+    expect(await screen.findByAltText("Ben")).toHaveAttribute("src", "https://files.test/avatars/ben-1/avatar.jpg");
+    expect(screen.getByAltText("Cat")).toHaveAttribute("src", "https://x.test/cat.jpg");
+    expect(screen.getByText("Add a headshot and your company.")).toBeInTheDocument();
+
+    fireEvent.error(screen.getByAltText("Ben")); // the file is gone
+    expect(screen.getByAltText("Ben").getAttribute("src")).toMatch(/default-avatar/);
+  });
+
+  it("says nothing about your profile when it's complete", async () => {
+    state.profile = { ...state.profile, display_name: "Ana", avatar_url: "a.jpg", role: "PM", company: "Acme" };
+    state.travelers = [ben];
+    render(<MemoryRouter><Discover /></MemoryRouter>);
+    await screen.findByText("1 professional at JFK");
+    expect(screen.queryByText(/can't see you here/)).toBeNull();
+  });
+
   it("shows no banner when nobody is there", async () => {
     state.travelers = [];
     render(<MemoryRouter><Discover /></MemoryRouter>);
@@ -55,7 +81,7 @@ describe("Discover", () => {
 it("Profile links to help, privacy and terms", async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   state.profile = { display_name: "Ana" };
-  render(<MemoryRouter><Profile /></MemoryRouter>);
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <Profile /> }])} />);
   const links = within(await screen.findByRole("navigation", { name: "Help and legal" })).getAllByRole("link");
   expect(links.map((l) => l.getAttribute("href"))).toEqual(["/support", "/privacy", "/terms"]);
 });
@@ -64,9 +90,10 @@ it("Profile stops a bad LinkedIn link and saves a good one as https", async () =
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   state.profile = { display_name: "Ana" };
   state.saved = [];
-  render(<MemoryRouter><Profile /></MemoryRouter>);
+  render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <Profile /> }])} />);
   const field = await screen.findByLabelText(/LinkedIn URL/);
   const save = screen.getByRole("button", { name: /save/i });
+  expect(save).toBeDisabled(); // nothing to save yet
 
   fireEvent.change(field, { target: { value: "javascript:alert(1)" } });
   fireEvent.click(save);

@@ -29,7 +29,7 @@ let chat: string;
 const setUp = async (schema: Schema) => {
   await open(schema);
   for (const [id, name] of [[ANA, "Ana"], [BEN, "Ben"], [CAT, "Cat"]]) await signUp(id, name);
-  await db.exec("update public.profiles set verified = true, current_airport = 'JFK'");
+  await db.exec("update public.profiles set verified = true, current_airport = 'JFK', avatar_url = 'a.jpg', role = 'PM', company = 'Acme'");
   chat = (await run(ANA, "select public.get_or_create_conversation($1) as id", [BEN]))[0].id as string;
   await send(ANA);
   await send(BEN);
@@ -153,7 +153,7 @@ const BADGE = [
   "✓ Verified", "✅", "✔️ Ana", "Ana ☑️", "Ana ✓", "Ana √", "Verified", "Ana (verified)", "VERIFIED Ana", "Ver1fied", "V e r i f i e d", "Vеrifiеd" /* Cyrillic e */,
 ];
 const REAL = [
-  "", "Ana", "Ryan O'Connor", "Badminton Bob", "Frank Staff", "Tomás Herrera", "Thế", "Trust Moyo", "Cliff Lybyer", "F. Lybyer",
+  "Ana", "Ryan O'Connor", "Badminton Bob", "Frank Staff", "Tomás Herrera", "Thế", "Trust Moyo", "Cliff Lybyer", "F. Lybyer",
   "Modou Diop", "Helper Smith", "José Supportes", "Vera Fields", "Oliver Field", "محمد علي", "أدمن حسن", "Админа Иванова", "Елена Петрова",
   "Νίκος Παπαδόπουλος", "田中 美咲", "Teamur Khan", "Ana 🌍", "Adminah Yusuf", "Bye Fly", "Jean-Luc 2",
 ];

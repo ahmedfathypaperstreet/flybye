@@ -62,13 +62,15 @@ const FLIGHTS = [
   "migrations/20261231020000_airport_time_zones.sql",
   "migrations/20261231030000_flight_rules.sql",
 ];
+const CHAT = [...FLIGHTS, "migrations/20261231040000_chat_unread.sql"];
 const SCHEMAS = {
   before: BASE,
   beforeDiscover: VERIFICATION,
   beforeSafety: DISCOVER,
   beforeFlights: SAFETY,
   beforeChat: FLIGHTS,
-  migrations: [...FLIGHTS, "migrations/20261231040000_chat_unread.sql"],
+  beforeProfiles: CHAT,
+  migrations: [...CHAT, "migrations/20261231050000_complete_profiles.sql"],
   fresh: ["apply_fresh.sql"],
 };
 

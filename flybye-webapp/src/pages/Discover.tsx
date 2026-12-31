@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { MapPin, Plane, Loader2, LayoutGrid, Map as MapIcon, ShieldCheck, Lock } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { MapPin, Plane, Loader2, LayoutGrid, Map as MapIcon, ShieldCheck, Lock, EyeOff, ChevronRight } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import Navbar from "@/components/Navbar";
 import ConnectionCard from "@/components/ConnectionCard";
 import TerminalMap from "@/components/TerminalMap";
 import { useTravelers } from "@/hooks/useTravelers";
+import { useMissingDetails } from "@/hooks/useMissingDetails";
 import { useMyAirport } from "@/hooks/useMyAirport";
 import { useVerificationStatus } from "@/hooks/useVerificationStatus";
+import { listInWords } from "@/lib/profile";
 import { useToast } from "@/hooks/use-toast";
 import { Users } from "lucide-react";
 
@@ -19,6 +21,7 @@ const Discover = () => {
   const { toast } = useToast();
   const { travelers, loading, refresh, remove } = useTravelers();
   const userAirport = useMyAirport();
+  const missing = useMissingDetails();
   const { verified: isVerified } = useVerificationStatus();
   const [view, setView] = useState<"cards" | "map">("cards");
   const [messagingId, setMessagingId] = useState<string | null>(null);
@@ -26,7 +29,7 @@ const Discover = () => {
   const requireVerification = () => {
     toast({
       title: "Verify your ID to message",
-      description: "Identity verification keeps the community safe. Takes about a minute.",
+      description: "Identity verification keeps the community safe. Upload a photo of your ID in your profile.",
       action: (
         <button
           onClick={() => navigate("/profile")}
@@ -151,6 +154,20 @@ const Discover = () => {
           </motion.div>
         )}
 
+        {missing.length > 0 && (
+          <Link
+            to="/profile"
+            className="w-full max-w-sm mb-3 flex items-center gap-3 px-4 py-3 rounded-xl bg-secondary border border-border hover:border-primary/40 transition-colors"
+          >
+            <EyeOff className="w-5 h-5 shrink-0 text-accent" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-display font-semibold">Other people can't see you here yet</span>
+              <span className="block text-xs text-muted-foreground">Add {listInWords(missing)}.</span>
+            </span>
+            <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </Link>
+        )}
+
         {/* Nearby flyers banner */}
         {!loading && travelers.length > 0 && (
           <motion.div
@@ -228,7 +245,7 @@ const Discover = () => {
                     {travelers.length} verified professional{travelers.length !== 1 ? "s" : ""} at your terminal
                   </p>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 sm:auto-rows-fr gap-4">
                   {travelers.map((traveler, i) => (
                     <ConnectionCard
                       key={traveler.id}

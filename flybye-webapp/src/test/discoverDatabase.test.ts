@@ -25,7 +25,8 @@ const setUp = async (schema: Schema) => {
     [ANA, BEN, CAT],
   );
   // Everyone is at JFK; only Ben is verified.
-  await db.exec(`update public.profiles set current_airport = 'JFK', present_until = now() + interval '5 hours'`);
+  await db.exec(`update public.profiles set current_airport = 'JFK', present_until = now() + interval '5 hours',
+    avatar_url = 'a.jpg', role = 'PM', company = 'Acme'`);
   await db.query("update public.profiles set verified = true where id = $1", [BEN]);
 };
 

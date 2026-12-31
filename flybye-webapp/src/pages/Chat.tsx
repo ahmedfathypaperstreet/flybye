@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
 import { AlertCircle, ArrowLeft, Clock, Send, Lock } from "lucide-react";
 import { useParams, useNavigate } from "react-router-dom";
+import { avatarSrc } from "@/lib/avatar";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useVerificationStatus } from "@/hooks/useVerificationStatus";
@@ -252,7 +253,7 @@ const Chat = () => {
   if (authLoading || !user) return null;
 
   const otherName = conversation?.otherProfile?.display_name || "Professional";
-  const otherAvatar = conversation?.otherProfile?.avatar_url;
+  const otherAvatar = avatarSrc(conversation?.otherProfile?.avatar_url);
   const otherAirport = conversation?.otherProfile?.current_airport ?? null;
 
   return (

@@ -11,20 +11,25 @@
  */
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Upload, Check, Loader2, ShieldCheck } from "lucide-react";
+import { Camera, Upload, Check, Loader2, ShieldCheck } from "lucide-react";
+import CameraDialog from "@/components/CameraDialog";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { errorText } from "@/lib/errors";
 
 const MAX_BYTES = 8 * 1024 * 1024; // 8 MB
+
+const openPicker = (id: string) => document.getElementById(id)?.click();
 
 const IDUploadCard = ({ onComplete }: { onComplete?: () => void }) => {
   const { user } = useAuth();
   const { toast } = useToast();
   const online = useOnlineStatus();
   const [busy, setBusy] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
 
   const handleFile = async (file: File) => {
@@ -66,7 +71,7 @@ const IDUploadCard = ({ onComplete }: { onComplete?: () => void }) => {
       setBusy(false);
       toast({
         title: "Couldn't upload your ID",
-        description: uploadError.message,
+        description: errorText(uploadError),
         variant: "destructive",
       });
       return;
@@ -92,7 +97,7 @@ const IDUploadCard = ({ onComplete }: { onComplete?: () => void }) => {
     if (reqError) {
       toast({
         title: "Couldn't submit for review",
-        description: reqError.message,
+        description: errorText(reqError),
         variant: "destructive",
       });
       return;
@@ -101,9 +106,15 @@ const IDUploadCard = ({ onComplete }: { onComplete?: () => void }) => {
     setFileName(file.name);
     toast({
       title: "Submitted for review ✈️",
-      description: "We'll notify you once your ID is reviewed (usually within 24h).",
+      description: "Our team checks every ID by hand. You'll see the result here, in your profile.",
     });
     onComplete?.();
+  };
+
+  const takePhoto = () => {
+    // Phones and tablets open their own camera app, which focuses better.
+    if (window.matchMedia?.("(pointer: coarse)").matches) openPicker("id-camera");
+    else setCameraOpen(true);
   };
 
   return (
@@ -123,7 +134,7 @@ const IDUploadCard = ({ onComplete }: { onComplete?: () => void }) => {
           </h3>
           <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
             Upload a photo of your government-issued ID for review. Once approved,
-            you'll be able to message professionals.
+            you can message people and appear in Discover.
           </p>
         </div>
       </div>
@@ -144,11 +155,17 @@ const IDUploadCard = ({ onComplete }: { onComplete?: () => void }) => {
             Clear, well-lit photo. Under 8 MB.
           </p>
         </div>
+      </div>
+
+      {(["id-document", "id-camera"] as const).map((id) => (
         <input
-          id="id-document"
+          key={id}
+          id={id}
           type="file"
           accept="image/*"
-          capture="environment"
+          capture={id === "id-camera" ? "environment" : undefined}
+          tabIndex={-1}
+          aria-hidden="true"
           className="sr-only"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -156,23 +173,26 @@ const IDUploadCard = ({ onComplete }: { onComplete?: () => void }) => {
             e.target.value = "";
           }}
         />
-        <Button
-          type="button"
-          variant={fileName ? "outline" : "default"}
-          size="sm"
-          disabled={busy}
-          onClick={() => document.getElementById("id-document")?.click()}
-          className="flex-shrink-0 text-xs h-8"
-        >
-          {busy ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : fileName ? (
-            "Replace"
-          ) : (
-            "Choose"
-          )}
+      ))}
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" size="sm" disabled={busy} onClick={takePhoto}>
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-label="Uploading" /> : <Camera className="w-4 h-4" />}
+          Take a photo
+        </Button>
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => openPicker("id-document")}>
+          <Upload className="w-4 h-4" />
+          Choose a file
         </Button>
       </div>
+      {cameraOpen && (
+        <CameraDialog
+          onClose={() => setCameraOpen(false)}
+          onPhoto={(photo) => {
+            setCameraOpen(false);
+            handleFile(photo);
+          }}
+        />
+      )}
 
       <p className="flex items-center justify-center gap-1.5 text-[10px] text-muted-foreground text-center">
         <ShieldCheck className="w-3 h-3" />

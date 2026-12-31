@@ -17,17 +17,20 @@ describe("Verification status card", () => {
   let status: string;
   let reason: string | null;
   let reasonFails: boolean;
+  let statusFails: boolean;
   let submitted: Record<string, unknown> | null;
 
   beforeEach(() => {
     reason = null;
     reasonFails = false;
+    statusFails = false;
     submitted = null;
     vi.stubEnv("VITE_SUPABASE_URL", "http://supabase.test");
     vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "key");
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
       const path = new URL(String(url)).pathname;
       if (path.endsWith("/rest/v1/profiles")) {
+        if (statusFails) return json({ message: "down" }, 500);
         return json([{ id: "ana-1", verification_status: status, verified: status === "approved" }]);
       }
       if (path.endsWith("/rest/v1/verification_requests")) {
@@ -37,7 +40,7 @@ describe("Verification status card", () => {
           reason = null;
           return new Response(null, { status: 201 });
         }
-        return reasonFails ? json({ message: "down" }, 500) : json([{ rejection_reason: reason }]);
+        return reasonFails ? json({ message: "down" }, 500) : json([{ rejection_reason: reason, created_at: "2026-11-16T12:00:00Z" }]);
       }
       return json({ Key: "x", Id: "x" });
     });
@@ -94,6 +97,42 @@ describe("Verification status card", () => {
     expect(screen.getByText(/upload a clearer photo/)).toBeInTheDocument();
     expect(screen.queryByText("Reason:")).toBeNull();
     expect(uploadCard()).toBeInTheDocument();
+  });
+
+  it("under review: still so after a reload, with the date and no promised time", async () => {
+    status = "pending";
+    const { container } = await open();
+    expect(screen.queryByText("Not verified")).toBeNull(); // not even while loading
+    expect(uploadCard()).toBeNull();
+    await screen.findByText("Under review");
+    expect(screen.getByText("ID received on Nov 16, 2026.")).toBeInTheDocument();
+    expect(uploadCard()).toBeNull();
+    expect(container.textContent).not.toMatch(/minute|hour|24/);
+  });
+
+  it("status can't be loaded: says so instead of \"Not verified\"", async () => {
+    statusFails = true;
+    await open();
+    await screen.findByText(/Couldn't load your verification status/);
+    expect(screen.queryByText("Not verified")).toBeNull();
+    expect(uploadCard()).toBeNull();
+  });
+
+  it("not verified: a photo can be taken or chosen, and nothing promises a time", async () => {
+    status = "none";
+    const { container } = await open();
+    await screen.findByText("Not verified");
+    expect(container.textContent).not.toMatch(/minute|hour|24/);
+    expect(container.querySelector("#id-document")).not.toHaveAttribute("capture"); // or phones offer no library
+    expect(container.querySelector("#id-camera")).toHaveAttribute("capture", "environment");
+
+    // On a computer: its own camera, and a clear message when that's refused.
+    const denied = Object.assign(new Error("no"), { name: "NotAllowedError" });
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), {
+      mediaDevices: { getUserMedia: vi.fn().mockRejectedValue(denied) },
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Take a photo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/isn't allowed to use your camera/);
   });
 
   it("approved: verified, without the upload button", async () => {

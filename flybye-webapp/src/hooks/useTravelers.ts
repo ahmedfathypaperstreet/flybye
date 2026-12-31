@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import defaultAvatar from "@/assets/default-avatar.png";
 import { cacheTravelers, getCachedTravelers } from "@/lib/offlineCache";
+import { avatarSrc } from "@/lib/avatar";
 import type { Database } from "@/integrations/supabase/types";
 
 type ProfileRow = Database["public"]["Functions"]["discover_at_airport"]["Returns"][number];
@@ -24,7 +25,7 @@ function mapProfile(p: ProfileRow): DiscoverProfile {
   return {
     id: p.id,
     name: p.display_name || "Professional",
-    photo: p.avatar_url ?? defaultAvatar,
+    photo: avatarSrc(p.avatar_url) ?? defaultAvatar,
     role: p.role ?? null,
     company: p.company ?? null,
     industry: p.industry ?? null,

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { getAirports, type Airport } from "@/lib/airports";
+import { errorText } from "@/lib/errors";
 import { formatAt, zoneOf } from "@/lib/flightTime";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -84,7 +85,7 @@ const Flights = () => {
   const handleDelete = async (flight: Flight) => {
     const { error } = await supabase.from("flights").delete().eq("id", flight.id);
     if (error) {
-      toast({ title: "Error deleting flight", description: error.message, variant: "destructive" });
+      toast({ title: "Error deleting flight", description: errorText(error), variant: "destructive" });
       return;
     }
     toast({ title: "Flight deleted" });

@@ -18,7 +18,8 @@ supabase/
 │   ├── 20261231010000_fake_names.sql # no names imitating FlyBye staff or the verified badge
 │   ├── 20261231020000_airport_time_zones.sql # time zones for every airport; airport search
 │   ├── 20261231030000_flight_rules.sql # one flight each, presence from the flight, stricter checks
-│   └── 20261231040000_chat_unread.sql # newest conversation first, unread counts
+│   ├── 20261231040000_chat_unread.sql # newest conversation first, unread counts
+│   └── 20261231050000_complete_profiles.sql # Discover needs a name, headshot, role and company; no blank names
 ├── apply_fresh.sql        # schema + airport seed WITH a destructive reset preamble
 │                          #   (use only to wipe & rebuild an empty/dev project)
 ├── seed/

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
@@ -48,7 +48,9 @@ vi.mock("@/lib/offlineCache", async (original) => ({
   ...(await original<typeof import("@/lib/offlineCache")>()),
   cacheTravelers, cacheMessages, getCachedTravelers: async () => [], getCachedMessages: async () => [],
 }));
-vi.mock("@/lib/headshot", () => ({ toHeadshot }));
+vi.mock("@/lib/headshot", async (original) => ({
+  ...(await original<typeof import("@/lib/headshot")>()), toHeadshot,
+}));
 vi.mock("@/components/Navbar", () => ({ default: () => null }));
 vi.mock("@/components/TerminalMap", () => ({ default: () => null }));
 vi.mock("@/components/VerificationStatusCard", () => ({ default: () => null }));
@@ -198,7 +200,7 @@ describe("location sharing", () => {
 
 describe("headshot", () => {
   const choose = async (file: File) => {
-    const { container } = render(<MemoryRouter><Profile /></MemoryRouter>);
+    const { container } = render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <Profile /> }])} />);
     await screen.findByText("Upload a photo");
     fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
   };

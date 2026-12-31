@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { NO_AIRPORT, resolveAirport, type Airport, type AirportField } from "@/lib/airports";
+import { errorText } from "@/lib/errors";
 import { fromWallTime, toWallTime, zoneOf } from "@/lib/flightTime";
 
 type Flight = Tables<"flights">;
@@ -83,7 +84,7 @@ const FlightForm = ({ userId, flight, airports, replaces, onSaved }: Props) => {
     const { data, error } = flight
       ? await supabase.from("flights").update(row).eq("id", flight.id).select("id")
       : await supabase.from("flights").insert({ ...row, user_id: userId }).select("id");
-    if (error) return error.message;
+    if (error) return errorText(error);
     if (!data?.length) return "This flight was replaced or deleted somewhere else. Reload the page.";
     onSaved(departs, !!layoverAirport);
     return null;

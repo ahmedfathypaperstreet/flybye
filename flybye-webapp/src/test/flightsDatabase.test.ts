@@ -17,7 +17,7 @@ const setUp = async (schema: Schema) => {
        ($1, 'ana@example.test', '{"display_name":"Ana"}'), ($2, 'ben@example.test', '{"display_name":"Ben"}')`,
     [ANA, BEN],
   );
-  await db.exec("update public.profiles set verified = true");
+  await db.exec("update public.profiles set verified = true, avatar_url = 'a.jpg', role = 'PM', company = 'Acme'");
 };
 afterAll(async () => {
   for (const each of databases.values()) await each.close();

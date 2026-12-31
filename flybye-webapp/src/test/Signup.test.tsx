@@ -51,6 +51,14 @@ describe("Signup", () => {
     expect(signUp).not.toHaveBeenCalled();
   });
 
+  it("stops a name made of spaces", () => {
+    fireEvent.change(screen.getByPlaceholderText("Display name"), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /18 or older/ }));
+    submit();
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Add your name" }));
+    expect(signUp).not.toHaveBeenCalled();
+  });
+
   it("still signs up if the name check can't be reached", async () => {
     rpc.mockResolvedValue({ data: null, error: { message: "not found" } });
     fireEvent.click(screen.getByRole("checkbox", { name: /18 or older/ }));

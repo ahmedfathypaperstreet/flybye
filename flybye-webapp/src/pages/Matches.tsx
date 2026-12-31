@@ -9,6 +9,7 @@ import UnreadBadge from "@/components/UnreadBadge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate, Link } from "react-router-dom";
+import { avatarSrc } from "@/lib/avatar";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Profile = Pick<
@@ -146,7 +147,7 @@ const Conversations = () => {
                       <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center overflow-hidden shrink-0">
                         {conv.profile?.avatar_url ? (
                           <img
-                            src={conv.profile.avatar_url}
+                            src={avatarSrc(conv.profile.avatar_url)!}
                             alt=""
                             className="w-full h-full object-cover"
                           />

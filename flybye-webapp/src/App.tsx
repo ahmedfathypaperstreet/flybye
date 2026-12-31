@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { createBrowserRouter, Route, RouterProvider, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -31,43 +31,49 @@ import OAuthConsent from "./pages/OAuthConsent.tsx";
 
 const queryClient = new QueryClient();
 
+const Pages = () => (
+  <AuthProvider>
+    <UnreadProvider>
+      <Routes>
+        <Route path="/" element={<Index />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<Signup />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/discover" element={<Discover />} />
+        <Route path="/profile" element={<Profile />} />
+        <Route path="/flights" element={<Flights />} />
+        <Route path="/matches" element={<Matches />} />
+        <Route path="/chat/:conversationId" element={<Chat />} />
+        <Route path="/admin" element={<Admin />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/support" element={<Support />} />
+        <Route path="/community-guidelines" element={<CommunityGuidelines />} />
+        <Route path="/acceptable-use" element={<AcceptableUse />} />
+        <Route path="/cookie-policy" element={<CookiePolicy />} />
+        <Route path="/safety-tips" element={<SafetyTips />} />
+        <Route path="/law-enforcement" element={<LawEnforcement />} />
+        <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
+        {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+      <Footer />
+    </UnreadProvider>
+  </AuthProvider>
+);
+
+// One route for everything, instead of <BrowserRouter>, because only this kind
+// of router can hold someone back from leaving a page (useBlocker in Profile).
+const router = createBrowserRouter([{ path: "*", element: <Pages /> }]);
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
       <Sonner />
       <ConnectionBanner />
-      <BrowserRouter>
-        <AuthProvider>
-          <UnreadProvider>
-            <Routes>
-              <Route path="/" element={<Index />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/signup" element={<Signup />} />
-              <Route path="/forgot-password" element={<ForgotPassword />} />
-              <Route path="/reset-password" element={<ResetPassword />} />
-              <Route path="/discover" element={<Discover />} />
-              <Route path="/profile" element={<Profile />} />
-              <Route path="/flights" element={<Flights />} />
-              <Route path="/matches" element={<Matches />} />
-              <Route path="/chat/:conversationId" element={<Chat />} />
-              <Route path="/admin" element={<Admin />} />
-              <Route path="/terms" element={<Terms />} />
-              <Route path="/privacy" element={<Privacy />} />
-              <Route path="/support" element={<Support />} />
-              <Route path="/community-guidelines" element={<CommunityGuidelines />} />
-              <Route path="/acceptable-use" element={<AcceptableUse />} />
-              <Route path="/cookie-policy" element={<CookiePolicy />} />
-              <Route path="/safety-tips" element={<SafetyTips />} />
-              <Route path="/law-enforcement" element={<LawEnforcement />} />
-              <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
-              {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-            <Footer />
-          </UnreadProvider>
-        </AuthProvider>
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </TooltipProvider>
   </QueryClientProvider>
 );
