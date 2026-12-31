@@ -152,7 +152,7 @@ const Discover = () => {
         )}
 
         {/* Nearby flyers banner */}
-        {!loading && userAirport && travelers.length > 0 && (
+        {!loading && travelers.length > 0 && (
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -164,7 +164,7 @@ const Discover = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-display font-semibold text-foreground">
-                  {travelers.length} professional{travelers.length !== 1 ? "s" : ""} at {userAirport}
+                  {travelers.length} professional{travelers.length !== 1 ? "s" : ""} at {travelers[0].airport}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Active in your terminal right now

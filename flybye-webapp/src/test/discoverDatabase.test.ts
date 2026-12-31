@@ -171,13 +171,6 @@ describe.each(["migrations", "fresh"] as const)("discover and flights (%s)", (sc
       expect(await discover(ANA)).toEqual([]);
     });
 
-    it("falls back to the flight you still have", async () => {
-      await addFlight(BEN, { layover_airport: "DXB" });
-      const [{ id }] = await addFlight(BEN);
-      await remove(BEN, id);
-      expect((await presence(BEN)).current_airport).toBe("DXB");
-    });
-
     it("leaves the seed script's presence alone", async () => {
       await addFlight(BEN);
       await db.query("delete from public.flights where user_id = $1", [BEN]); // not a signed-in user

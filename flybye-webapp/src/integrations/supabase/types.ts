@@ -418,6 +418,16 @@ export type Database = {
         Args: { conv: string }
         Returns: undefined
       }
+      search_airports: {
+        Args: { q: string }
+        Returns: {
+          city: string
+          country: string
+          iata_code: string
+          name: string
+          timezone: string | null
+        }[]
+      }
       touch_last_seen: {
         Args: never
         Returns: undefined

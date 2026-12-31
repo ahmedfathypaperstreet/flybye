@@ -4,8 +4,10 @@ import { Link, useNavigate } from "react-router-dom";
 import { Camera, MapPin, Save, Loader2, Linkedin, Building2, Briefcase, Trash2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { toHeadshot } from "@/lib/headshot";
+import { NO_AIRPORT, resolveAirport, type Airport } from "@/lib/airports";
 import { LINKEDIN_ERROR, parseLinkedinUrl } from "@/lib/linkedin";
 import { supabase } from "@/integrations/supabase/client";
+import AirportInput from "@/components/AirportInput";
 import Navbar from "@/components/Navbar";
 import { useToast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
@@ -59,7 +61,7 @@ const Profile = () => {
   const [linkedinUrl, setLinkedinUrl] = useState("");
   const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
-  const [homeAirport, setHomeAirport] = useState("");
+  const [homeAirport, setHomeAirport] = useState(NO_AIRPORT);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
@@ -91,7 +93,7 @@ const Profile = () => {
         setLinkedinUrl(data.linkedin_url ?? "");
         setBio(data.bio ?? "");
         setAvatarUrl(data.avatar_url ?? "");
-        setHomeAirport(data.home_airport ?? "");
+        setHomeAirport({ text: data.home_airport ?? "", airport: null });
       }
       if (error) console.error("Error fetching profile:", error);
       setLoadingProfile(false);
@@ -162,6 +164,27 @@ const Profile = () => {
       return;
     }
     setSaving(true);
+    let home: Airport | null;
+    try {
+      home = await resolveAirport(homeAirport);
+    } catch {
+      setSaving(false);
+      toast({
+        title: "Error saving profile",
+        description: "Couldn't check your home airport. Check your connection and try again.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (homeAirport.text.trim() && !home) {
+      setSaving(false);
+      toast({
+        title: "Check your home airport",
+        description: `"${homeAirport.text.trim()}" isn't an airport we know. Pick one from the list, or leave it empty.`,
+        variant: "destructive",
+      });
+      return;
+    }
 
     const { error } = await supabase
       .from("profiles")
@@ -174,7 +197,7 @@ const Profile = () => {
         linkedin_url: linkedin,
         bio: bio.trim() || null,
         avatar_url: avatarUrl.trim() || null,
-        home_airport: homeAirport.trim().toUpperCase() || null,
+        home_airport: home?.iata_code ?? null,
       })
       .eq("id", user.id);
 
@@ -401,13 +424,11 @@ const Profile = () => {
                   <MapPin className="w-3.5 h-3.5" /> Home Airport
                 </span>
               </Label>
-              <Input
+              <AirportInput
                 id="homeAirport"
-                placeholder="e.g. LAX, JFK, LHR"
+                placeholder="City or code, e.g. JFK"
                 value={homeAirport}
-                onChange={(e) => setHomeAirport(e.target.value)}
-                maxLength={10}
-                className="bg-secondary border-border uppercase"
+                onChange={setHomeAirport}
               />
             </div>
           </div>

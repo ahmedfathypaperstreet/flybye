@@ -148,7 +148,7 @@ describe.each(["migrations", "fresh"] as const)("admin verification (%s)", (sche
         industry = 'Tech', intent = 'hiring', linkedin_url = 'https://linkedin.com/in/ana', bio = 'hi', avatar_url = 'a',
         home_airport = 'JFK', current_airport = 'LHR', present_until = now() where id = $1`, [ANA]);
       await run(ANA, "select public.touch_last_seen()");
-      expect(await profile(ANA)).toMatchObject({ display_name: "Ana", current_airport: "LHR", home_airport: "JFK" });
+      expect(await profile(ANA)).toMatchObject({ display_name: "Ana", home_airport: "JFK" });
     });
 
     it("not editing someone else's profile", async () => {

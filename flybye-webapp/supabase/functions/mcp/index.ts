@@ -111,7 +111,7 @@ var airport = z2.string().trim().regex(/^[A-Za-z]{3}$/, "Use a 3-letter IATA air
 var add_flight_default = defineTool3({
   name: "add_flight",
   title: "Add a flight",
-  description: "Save a flight (with optional layover) to the signed-in traveler's FlyBye itinerary.",
+  description: "Save the signed-in traveler's flight (with optional layover). Travelers have one flight at a time: this replaces the one they had.",
   inputSchema: {
     departure_airport: airport.describe("Departure airport IATA code, e.g. JFK."),
     arrival_airport: airport.describe("Arrival airport IATA code, e.g. LHR."),
@@ -119,9 +119,9 @@ var add_flight_default = defineTool3({
     arrival_time: z2.string().datetime({ offset: true }).describe("Arrival time as an ISO 8601 timestamp."),
     flight_number: z2.string().trim().max(12).optional().describe("Flight number, e.g. BA178."),
     layover_airport: airport.optional().describe("Layover airport IATA code, if any."),
-    layover_duration_minutes: z2.number().int().min(0).max(2880).optional().describe("Layover length in minutes.")
+    layover_duration_minutes: z2.number().int().min(15).max(1440).optional().describe("Layover length in minutes.")
   },
-  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   handler: async (input, ctx) => {
     if (!ctx.isAuthenticated()) {
       return { content: [{ type: "text", text: "Not authenticated" }], isError: true };

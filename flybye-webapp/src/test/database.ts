@@ -52,14 +52,20 @@ const DISCOVER = [
   "migrations/20261227000000_discover_privacy_and_flight_checks.sql",
   "migrations/20261228000000_linkedin_check.sql",
 ];
+const SAFETY = [
+  ...DISCOVER,
+  "migrations/20261231000000_two_way_blocks.sql",
+  "migrations/20261231010000_fake_names.sql",
+];
 const SCHEMAS = {
   before: BASE,
   beforeDiscover: VERIFICATION,
   beforeSafety: DISCOVER,
+  beforeFlights: SAFETY,
   migrations: [
-    ...DISCOVER,
-    "migrations/20261231000000_two_way_blocks.sql",
-    "migrations/20261231010000_fake_names.sql",
+    ...SAFETY,
+    "migrations/20261231020000_airport_time_zones.sql",
+    "migrations/20261231030000_flight_rules.sql",
   ],
   fresh: ["apply_fresh.sql"],
 };
