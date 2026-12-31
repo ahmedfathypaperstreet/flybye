@@ -37,11 +37,14 @@ function mapProfile(p: ProfileRow): DiscoverProfile {
 
 export function useTravelers() {
   const { user } = useAuth();
+  // Not the user object: it's replaced whenever the tab regains focus, and
+  // reloading the cards then would close an open report form.
+  const userId = user?.id;
   const [travelers, setTravelers] = useState<DiscoverProfile[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchTravelers = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     setLoading(true);
 
     // Offline: hydrate from IndexedDB and bail
@@ -65,15 +68,23 @@ export function useTravelers() {
     setTravelers(mapped);
     cacheTravelers(mapped);
     setLoading(false);
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
     fetchTravelers();
   }, [fetchTravelers]);
 
+  /** Take someone off the list right away, e.g. after blocking them. */
+  const remove = (id: string) => {
+    const rest = travelers.filter((t) => t.id !== id);
+    setTravelers(rest);
+    cacheTravelers(rest);
+  };
+
   return {
     travelers,
     loading,
     refresh: fetchTravelers,
+    remove,
   };
 }

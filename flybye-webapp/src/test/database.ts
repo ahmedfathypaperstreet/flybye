@@ -46,14 +46,20 @@ const VERIFICATION = [
   "migrations/20261226000000_admin_verification.sql",
   "migrations/20261226010000_verification_pending.sql",
 ];
+const DISCOVER = [
+  ...VERIFICATION,
+  "migrations/20261226020000_all_airports.sql",
+  "migrations/20261227000000_discover_privacy_and_flight_checks.sql",
+  "migrations/20261228000000_linkedin_check.sql",
+];
 const SCHEMAS = {
   before: BASE,
   beforeDiscover: VERIFICATION,
+  beforeSafety: DISCOVER,
   migrations: [
-    ...VERIFICATION,
-    "migrations/20261226020000_all_airports.sql",
-    "migrations/20261227000000_discover_privacy_and_flight_checks.sql",
-    "migrations/20261228000000_linkedin_check.sql",
+    ...DISCOVER,
+    "migrations/20261231000000_two_way_blocks.sql",
+    "migrations/20261231010000_fake_names.sql",
   ],
   fresh: ["apply_fresh.sql"],
 };

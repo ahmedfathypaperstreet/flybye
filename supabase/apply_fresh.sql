@@ -934,3 +934,161 @@ create trigger profiles_check_linkedin
 
 -- Saves the remaining links again so they're all stored as https://...
 update public.profiles set linkedin_url = linkedin_url where linkedin_url is not null;
+
+-- ============================================================================
+-- Blocks work both ways; live location only for people you're talking to
+-- ============================================================================
+-- 1. messages_insert looked up public.blocks as the sender, but people can only
+--    see the blocks they made themselves. So the person who was blocked could
+--    keep sending, and the messages arrived. The check now sees every block.
+-- 2. After a block, the conversation, its messages and the other profile are
+--    hidden from both people. The rows stay, as evidence for reports, and come
+--    back if the block is removed.
+-- 3. Any signed-in user could read every active location share. Now only people
+--    who share a conversation, with no block between them, can.
+-- 4. The web app never managed to stop sharing when it was closed. Shares still
+--    marked active without a sign of life (the apps send one every minute) are
+--    switched off.
+--
+-- Safe to re-run. Works with app builds already installed: a hidden
+-- conversation is simply missing from their list, and sending to someone who
+-- blocked you fails the way it already did for the person who blocked.
+
+-- Not in `public`, so the API can't call it: nobody can ask "did X block me?".
+create schema if not exists private;
+revoke all on schema private from public;
+grant usage on schema private to authenticated;
+
+create or replace function private.blocked_with(other uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.blocks b
+    where (b.blocker_id = (select auth.uid()) and b.blocked_id = other)
+       or (b.blocker_id = other and b.blocked_id = (select auth.uid()))
+  );
+$$;
+revoke all on function private.blocked_with(uuid) from public;
+grant execute on function private.blocked_with(uuid) to authenticated;
+
+-- messages_select and profiles_select look the conversation up under this
+-- policy, so they follow it.
+drop policy if exists conversations_select on public.conversations;
+create policy conversations_select on public.conversations for select to authenticated
+  using (
+    (auth.uid() = user_a_id and not private.blocked_with(user_b_id))
+    or (auth.uid() = user_b_id and not private.blocked_with(user_a_id))
+  );
+
+drop policy if exists messages_insert on public.messages;
+create policy messages_insert on public.messages for insert to authenticated with check (
+  auth.uid() = sender_id
+  and exists (select 1 from public.profiles p where p.id = auth.uid() and p.verified = true)
+  and exists (
+    select 1 from public.conversations c
+    where c.id = conversation_id
+      and ((auth.uid() = c.user_a_id and not private.blocked_with(c.user_b_id))
+        or (auth.uid() = c.user_b_id and not private.blocked_with(c.user_a_id)))
+  )
+);
+
+drop policy if exists ls_read_active on public.location_shares;
+create policy ls_read_active on public.location_shares for select to authenticated using (
+  is_active
+  and not private.blocked_with(user_id)
+  and exists (
+    select 1 from public.conversations c
+    where (c.user_a_id = auth.uid() and c.user_b_id = location_shares.user_id)
+       or (c.user_b_id = auth.uid() and c.user_a_id = location_shares.user_id)
+  )
+);
+
+update public.location_shares set is_active = false
+ where is_active and last_seen_at < now() - interval '10 minutes';
+
+-- ============================================================================
+-- Display names can't imitate FlyBye staff or the verified badge
+-- ============================================================================
+-- 1. display_name_problem(name) says what's wrong with a name, or null. The web
+--    sign-up form calls it, so the rule and its wording live only here.
+-- 2. Saving such a name fails with that message. Both apps show it as it is.
+-- 3. Signing up never fails because of a name (admin@company.com would become
+--    "admin"): the name is left blank instead. Both apps show a blank name as
+--    "Professional" until the user sets one.
+-- 4. Existing names that break the rule are blanked. To see them first:
+--      select id, display_name from public.profiles
+--       where public.display_name_problem(display_name) is not null;
+--
+-- Accounts in public.admins may use any name.
+-- Safe to re-run.
+
+create or replace function public.display_name_problem(name text)
+returns text language plpgsql immutable set search_path = '' as $$
+declare
+  badge constant text := 'Your name can''t include a check mark or "verified". The badge appears once your ID is approved.';
+  staff constant text := 'That name looks like a FlyBye staff account. Use your own name.';
+  plain text;
+  variant text;
+  words text;     -- lowercase a-z words, one space between them
+  squashed text;  -- the same without spaces
+begin
+  if name ~ '[✓✔✅☑🗸🗹√⍻🮱]' then return badge; end if;
+
+  -- Fancy, accented and invisible characters, then letters of other alphabets
+  -- that look like Latin ones.
+  plain := normalize(name, NFKD);
+  plain := regexp_replace(plain, '[\u0300-\u036f\u00ad\u200b-\u200f\u2060-\u2064\ufe00-\ufe0f\ufeff]', '', 'g');
+  plain := translate(plain,
+    'АВЕКМНОРСТУХІЈЅавекорсухіјѕԁһӏ' || 'ΑΒΕΖΗΙΚΜΝΟΡΤΥΧαεικνορτυγ' || 'ıøłđ' || 'ᴀʙᴄᴅᴇꜰɢʜɪᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠʏᴢ',
+    'abekmhopctyxijsabekopcyxijsdhl' || 'abezhikmnoptyxaeikvoptuy' || 'iold' || 'abcdefghiklmnoprstuvyz');
+  plain := lower(plain);
+
+  -- Digits and symbols standing in for letters (Adm1n), then just added (Admin1).
+  foreach variant in array array[
+    translate(plain, '013457@$!|', 'oieastasii'),
+    regexp_replace(plain, '[0-9]', ' ', 'g')
+  ] loop
+    words := regexp_replace(variant, '[^a-z]+', ' ', 'g');
+    squashed := replace(words, ' ', '');
+
+    if words ~ 'f[il]ybye' or words ~ '\mf ?[il] ?y ?b ?y ?e(?!r)' then return staff; end if;
+    if squashed ~ 'ver[il]f[il]ed' then return badge; end if;
+    -- These words anywhere, as whole words: "Badminton" is fine.
+    if words ~ '\m(adm[il]n(istrator)?s?|moderators?|support|helpdesk)\M' then return staff; end if;
+    -- These only when there's nothing else: Staff is a real surname.
+    if squashed ~ '^(the)?(adm[il]n(istrator)?s?|moderators?|mods?|support|staff|team|official|system|security|help|helpdesk|customer|service|trust(and)?safety)+$' then
+      return staff;
+    end if;
+  end loop;
+  return null;
+end $$;
+revoke all on function public.display_name_problem(text) from public;
+grant execute on function public.display_name_problem(text) to anon, authenticated, service_role;
+
+create or replace function public.tg_check_display_name()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare problem text := public.display_name_problem(new.display_name);
+begin
+  if problem is not null and not exists (select 1 from public.admins where user_id = new.id) then
+    raise exception '%', problem using errcode = '22023';
+  end if;
+  return new;
+end $$;
+
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare name text := coalesce(new.raw_user_meta_data->>'display_name', split_part(new.email,'@',1));
+begin
+  if public.display_name_problem(name) is not null then name := ''; end if;
+  insert into public.profiles (id, display_name) values (new.id, name)
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+update public.profiles set display_name = ''
+ where public.display_name_problem(display_name) is not null
+   and id not in (select user_id from public.admins);
+
+drop trigger if exists profiles_check_display_name on public.profiles;
+create trigger profiles_check_display_name
+  before insert or update of display_name on public.profiles
+  for each row execute function public.tg_check_display_name();

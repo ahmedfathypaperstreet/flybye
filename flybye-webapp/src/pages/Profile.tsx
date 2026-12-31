@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import { Camera, MapPin, Save, Loader2, Linkedin, Building2, Briefcase, Trash2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { toHeadshot } from "@/lib/headshot";
 import { LINKEDIN_ERROR, parseLinkedinUrl } from "@/lib/linkedin";
 import { supabase } from "@/integrations/supabase/client";
 import Navbar from "@/components/Navbar";
@@ -119,12 +120,23 @@ const Profile = () => {
     }
 
     setUploadingAvatar(true);
-    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-    const path = `${user.id}/avatar-${Date.now()}.${ext}`;
+    let photo: Blob;
+    try {
+      photo = await toHeadshot(file);
+    } catch {
+      setUploadingAvatar(false);
+      toast({
+        title: "Couldn't read that image",
+        description: "Please use a JPG, PNG, or WEBP photo.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const path = `${user.id}/avatar-${Date.now()}.jpg`;
 
     const { error: uploadError } = await supabase.storage
       .from("avatars")
-      .upload(path, file, { upsert: true, contentType: file.type });
+      .upload(path, photo, { upsert: true, contentType: photo.type });
 
     if (uploadError) {
       setUploadingAvatar(false);

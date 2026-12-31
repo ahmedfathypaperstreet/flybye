@@ -402,6 +402,10 @@ export type Database = {
           verified: boolean
         }[]
       }
+      display_name_problem: {
+        Args: { name: string }
+        Returns: string | null
+      }
       get_or_create_conversation: {
         Args: { other: string }
         Returns: string

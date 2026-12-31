@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import LocationShareCard from "@/components/LocationShareCard";
+import ReportBlockMenu from "@/components/ReportBlockMenu";
 import { cacheMessages, getCachedMessages } from "@/lib/offlineCache";
 import { queueMutation } from "@/lib/syncQueue";
 
@@ -194,12 +195,21 @@ const Chat = () => {
     }
 
     const { error } = await supabase.from("messages").insert(payload);
-    if (error) {
+    if (error?.code === "42501") {
+      // The database refused it (e.g. there's a block): retrying won't help.
+      setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+      toast({ title: "This message can't be delivered", variant: "destructive" });
+    } else if (error) {
       // Network died → queue
       await queueMutation({ kind: "message", payload });
       toast({ title: "Saved — will send when online" });
     }
     setSending(false);
+  };
+
+  const handleBlocked = () => {
+    if (conversationId) cacheMessages(conversationId, []);
+    navigate("/matches");
   };
 
   if (authLoading || !user) return null;
@@ -233,6 +243,14 @@ const Chat = () => {
               <p className="text-xs text-muted-foreground">{otherAirport}</p>
             )}
           </div>
+          {conversation && (
+            <ReportBlockMenu
+              otherId={conversation.otherId}
+              otherName={otherName}
+              onBlocked={handleBlocked}
+              className="ml-auto"
+            />
+          )}
         </div>
       </div>
 

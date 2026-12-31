@@ -17,7 +17,7 @@ const Discover = () => {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { travelers, loading, refresh } = useTravelers();
+  const { travelers, loading, refresh, remove } = useTravelers();
   const userAirport = useMyAirport();
   const { verified: isVerified } = useVerificationStatus();
   const [view, setView] = useState<"cards" | "map">("cards");
@@ -236,6 +236,7 @@ const Discover = () => {
                       index={i}
                       canMessage={isVerified}
                       onMessage={() => handleMessage(traveler.id)}
+                      onBlocked={() => remove(traveler.id)}
                     />
                   ))}
                 </div>

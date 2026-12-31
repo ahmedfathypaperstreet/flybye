@@ -12,7 +12,10 @@ supabase/
 │   ├── 20261226000000_admin_verification.sql   # /admin page + users can't verify themselves
 │   ├── 20261226010000_verification_pending.sql # "Under review" after an ID is submitted
 │   ├── 20261226020000_all_airports.sql # 4,135 airports with scheduled flights (OurAirports)
-│   └── 20261227000000_discover_privacy_and_flight_checks.sql # verified-only Discover, private rows, flight checks
+│   ├── 20261227000000_discover_privacy_and_flight_checks.sql # verified-only Discover, private rows, flight checks
+│   ├── 20261228000000_linkedin_check.sql # only linkedin.com/in/... links
+│   ├── 20261231000000_two_way_blocks.sql # blocks work both ways; location only for people you talk to
+│   └── 20261231010000_fake_names.sql # no names imitating FlyBye staff or the verified badge
 ├── apply_fresh.sql        # schema + airport seed WITH a destructive reset preamble
 │                          #   (use only to wipe & rebuild an empty/dev project)
 ├── seed/

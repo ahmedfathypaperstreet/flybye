@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { stopSharing, stopSharingOnHide } from "@/lib/locationSharing";
 
 interface LocationShare {
   user_id: string;
@@ -94,9 +95,11 @@ const LocationShareCard = ({ otherUserId, defaultAirport }: Props) => {
     return () => clearInterval(interval);
   }, [otherUserId]);
 
-  // Heartbeat: while sharing is on, refresh last_seen_at periodically and stop on unmount/visibility change
+  // Heartbeat: while sharing is on, refresh last_seen_at periodically. Sharing
+  // stops when the app is hidden or closed, even from another page.
   useEffect(() => {
     if (!user || !myShare?.is_active) return;
+    stopSharingOnHide(user.id);
 
     const beat = async () => {
       await supabase
@@ -107,20 +110,22 @@ const LocationShareCard = ({ otherUserId, defaultAirport }: Props) => {
 
     const interval = setInterval(beat, HEARTBEAT_MS);
 
-    const onHide = () => {
-      if (document.visibilityState === "hidden") {
-        // Best-effort: turn off when app is backgrounded
-        supabase
-          .from("location_shares")
-          .update({ is_active: false })
-          .eq("user_id", user.id);
-      }
+    // Back in the app: show whether it did stop.
+    const onReturn = async () => {
+      if (document.visibilityState !== "visible") return;
+      await stopSharing();
+      const { data } = await supabase
+        .from("location_shares")
+        .select("user_id, airport, terminal, zone, note, is_active, last_seen_at")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (data) setMyShare(data as LocationShare);
     };
-    document.addEventListener("visibilitychange", onHide);
+    document.addEventListener("visibilitychange", onReturn);
 
     return () => {
       clearInterval(interval);
-      document.removeEventListener("visibilitychange", onHide);
+      document.removeEventListener("visibilitychange", onReturn);
     };
   }, [user, myShare?.is_active]);
 
@@ -195,7 +200,7 @@ const LocationShareCard = ({ otherUserId, defaultAirport }: Props) => {
               Share my terminal
             </p>
             <p className="text-xs text-muted-foreground">
-              Only this match can see it. Stops when you leave the app.
+              People you're chatting with can see it. Stops when you leave the app.
             </p>
           </div>
         </div>

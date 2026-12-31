@@ -42,6 +42,14 @@ const Signup = () => {
     }
     setLoading(true);
 
+    // The database would accept the sign-up but leave such a name blank.
+    const { data: nameProblem } = await supabase.rpc("display_name_problem", { name: displayName });
+    if (nameProblem) {
+      toast({ title: "Choose another display name", description: nameProblem, variant: "destructive" });
+      setLoading(false);
+      return;
+    }
+
     const nextPath = getNextPath();
     const { error } = await supabase.auth.signUp({
       email,

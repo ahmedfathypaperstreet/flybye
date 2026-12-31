@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { signUp, toast } = vi.hoisted(() => ({ signUp: vi.fn(), toast: vi.fn() }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { signUp } } }));
+const { signUp, rpc, toast } = vi.hoisted(() => ({ signUp: vi.fn(), rpc: vi.fn(), toast: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { signUp }, rpc } }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("@/lib/socialProviders", () => ({ fetchEnabledProviders: async () => [] }));
 
@@ -13,6 +13,7 @@ describe("Signup", () => {
   beforeEach(() => {
     toast.mockReset();
     signUp.mockReset().mockResolvedValue({ error: null });
+    rpc.mockReset().mockResolvedValue({ data: null, error: null });
     // jsdom has no ResizeObserver, which the checkbox uses.
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     render(<MemoryRouter><Signup /></MemoryRouter>);
@@ -36,6 +37,25 @@ describe("Signup", () => {
       display_name: "Ana",
       age_and_terms_accepted_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
     });
+  });
+
+  it("stops a fake staff name, with the database's reason", async () => {
+    rpc.mockResolvedValue({ data: "That name looks like a FlyBye staff account.", error: null });
+    fireEvent.change(screen.getByPlaceholderText("Display name"), { target: { value: "Admin" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /18 or older/ }));
+    submit();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({
+      description: "That name looks like a FlyBye staff account.",
+    })));
+    expect(rpc).toHaveBeenCalledWith("display_name_problem", { name: "Admin" });
+    expect(signUp).not.toHaveBeenCalled();
+  });
+
+  it("still signs up if the name check can't be reached", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "not found" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /18 or older/ }));
+    submit();
+    await waitFor(() => expect(signUp).toHaveBeenCalled());
   });
 
   it("links to the terms and privacy policy", () => {

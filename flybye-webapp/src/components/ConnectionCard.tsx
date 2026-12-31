@@ -9,6 +9,7 @@ import {
   MessageCircle,
   Lock,
 } from "lucide-react";
+import ReportBlockMenu from "@/components/ReportBlockMenu";
 import type { DiscoverProfile } from "@/hooks/useTravelers";
 
 const intentConfig: Record<string, { icon: typeof Briefcase; label: string }> = {
@@ -25,9 +26,11 @@ interface Props {
   onMessage: () => void;
   /** When false, the message action is gated behind ID verification. */
   canMessage: boolean;
+  /** The user has just blocked this professional. */
+  onBlocked: () => void;
 }
 
-const ConnectionCard = ({ profile, index = 0, onMessage, canMessage }: Props) => {
+const ConnectionCard = ({ profile, index = 0, onMessage, canMessage, onBlocked }: Props) => {
   const intent = profile.intent ? intentConfig[profile.intent] : null;
   const Icon = intent?.icon ?? Briefcase;
 
@@ -61,7 +64,15 @@ const ConnectionCard = ({ profile, index = 0, onMessage, canMessage }: Props) =>
       </div>
 
       <div className="p-4 flex flex-col flex-1">
-        <h3 className="font-display font-bold text-base leading-snug">{profile.name}</h3>
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="min-w-0 font-display font-bold text-base leading-snug">{profile.name}</h3>
+          <ReportBlockMenu
+            otherId={profile.id}
+            otherName={profile.name}
+            onBlocked={onBlocked}
+            className="-mt-1.5 -mr-2"
+          />
+        </div>
 
         {(profile.role || profile.company) && (
           <p className="mt-1 text-xs text-foreground/80 leading-snug">

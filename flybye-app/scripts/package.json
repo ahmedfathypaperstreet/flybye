@@ -4,10 +4,12 @@
   "type": "module",
   "scripts": {
     "seed": "ts-node seed_demo_users.ts",
+    "strip-headshots": "ts-node strip_headshot_metadata.ts",
     "warm-pois": "ts-node warm_pois.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.45.0"
+    "@supabase/supabase-js": "^2.45.0",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
