@@ -2,9 +2,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import { CloudOff, RefreshCw, CheckCircle2, Wifi } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
-import { flushMutationQueue, onMutationDropped } from "@/lib/syncQueue";
+import { flushMutationQueue, onQueueEvent } from "@/lib/syncQueue";
 import { getQueuedMutations } from "@/lib/offlineCache";
 import { useToast } from "@/hooks/use-toast";
+
+const RETRY_MS = 15_000;
 
 /**
  * Persistent connection status pill — always visible in the corner.
@@ -17,14 +19,23 @@ const ConnectionBanner = () => {
   const [syncing, setSyncing] = useState(false);
   const [justSynced, setJustSynced] = useState(false);
 
-  // Surface a destructive toast whenever the queue gives up on a mutation.
+  // Say so when a message is refused, or the queue gives up on a change.
   useEffect(() => {
-    return onMutationDropped(({ label }) => {
-      toast({
-        title: `${label ?? "Pending change"} couldn't sync`,
-        description: "We tried 5 times and gave up. Please try again.",
-        variant: "destructive",
-      });
+    return onQueueEvent((e) => {
+      if (e.type === "refused") {
+        const text = e.body.length > 80 ? `${e.body.slice(0, 80)}…` : e.body;
+        toast({
+          title: "This message can't be delivered",
+          description: `“${text}”`,
+          variant: "destructive",
+        });
+      } else if (e.type === "dropped") {
+        toast({
+          title: `${e.label} couldn't sync`,
+          description: "Please try again.",
+          variant: "destructive",
+        });
+      }
     });
   }, [toast]);
 
@@ -33,7 +44,7 @@ const ConnectionBanner = () => {
     let cancelled = false;
     const tick = async () => {
       const q = await getQueuedMutations();
-      if (!cancelled) setPending(q.length);
+      if (!cancelled) setPending(q.filter((m) => !m.failed).length);
     };
     tick();
     const id = window.setInterval(tick, 4000);
@@ -49,10 +60,10 @@ const ConnectionBanner = () => {
     let cancelled = false;
     (async () => {
       setSyncing(true);
-      const result = await flushMutationQueue();
+      const applied = await flushMutationQueue();
       if (cancelled) return;
       setSyncing(false);
-      if (result.applied > 0) {
+      if (applied > 0) {
         setJustSynced(true);
         window.setTimeout(() => setJustSynced(false), 2500);
       }
@@ -61,6 +72,14 @@ const ConnectionBanner = () => {
       cancelled = true;
     };
   }, [online]);
+
+  // The browser can think it's online while nothing gets through (airport wifi),
+  // so keep trying as long as something is waiting.
+  useEffect(() => {
+    if (!online || pending === 0) return;
+    const id = window.setInterval(flushMutationQueue, RETRY_MS);
+    return () => window.clearInterval(id);
+  }, [online, pending]);
 
   // Mode determines visual state
   const mode: "offline" | "syncing" | "synced" | "online" = !online

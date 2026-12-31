@@ -432,6 +432,13 @@ export type Database = {
         Args: never
         Returns: undefined
       }
+      unread_counts: {
+        Args: never
+        Returns: {
+          conversation_id: string
+          unread: number
+        }[]
+      }
     }
     Enums: {
       networking_intent: "hiring" | "partnerships" | "mentorship" | "networking"

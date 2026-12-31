@@ -2,8 +2,11 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
-/** Where Discover places the user right now, or their home airport if nowhere. */
-export function useMyAirport(): string | null {
+/**
+ * Where Discover places the user right now. If nowhere: their home airport, or
+ * null without `orHome`.
+ */
+export function useMyAirport({ orHome = true } = {}): string | null {
   const { user } = useAuth();
   const [airport, setAirport] = useState<string | null>(null);
 
@@ -18,12 +21,12 @@ export function useMyAirport(): string | null {
       .then(({ data }) => {
         if (!active || !data) return;
         const here = !data.present_until || new Date(data.present_until) > new Date();
-        setAirport((here && data.current_airport) || data.home_airport);
+        setAirport((here && data.current_airport) || (orHome ? data.home_airport : null));
       });
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, orHome]);
 
   return airport;
 }

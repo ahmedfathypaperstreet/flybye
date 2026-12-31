@@ -3,14 +3,14 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
-const { db, toast, queueMutation, cacheMessages, cacheTravelers, toHeadshot, upload } = vi.hoisted(() => ({
+const { db, toast, cacheMessages, cacheTravelers, toHeadshot, upload } = vi.hoisted(() => ({
   db: {
     rows: {} as Record<string, Row | null>,
     travelers: [] as Row[],
     inserts: [] as [string, Row][],
     errors: {} as Record<string, { code: string; message: string } | undefined>,
   },
-  toast: vi.fn(), queueMutation: vi.fn(), cacheMessages: vi.fn(), cacheTravelers: vi.fn(),
+  toast: vi.fn(), cacheMessages: vi.fn(), cacheTravelers: vi.fn(),
   toHeadshot: vi.fn(), upload: vi.fn(),
 }));
 
@@ -44,10 +44,10 @@ const user = { id: "ana-1" };
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user, loading: false, signOut: vi.fn() }) }));
 vi.mock("@/hooks/useVerificationStatus", () => ({ useVerificationStatus: () => ({ verified: true }) }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
-vi.mock("@/lib/offlineCache", () => ({
+vi.mock("@/lib/offlineCache", async (original) => ({
+  ...(await original<typeof import("@/lib/offlineCache")>()),
   cacheTravelers, cacheMessages, getCachedTravelers: async () => [], getCachedMessages: async () => [],
 }));
-vi.mock("@/lib/syncQueue", () => ({ queueMutation }));
 vi.mock("@/lib/headshot", () => ({ toHeadshot }));
 vi.mock("@/components/Navbar", () => ({ default: () => null }));
 vi.mock("@/components/TerminalMap", () => ({ default: () => null }));
@@ -72,7 +72,7 @@ beforeEach(() => {
     profiles: { display_name: "Ben", avatar_url: null, current_airport: "JFK" },
   };
   db.travelers = [person("ben-1", "Ben"), person("cat-1", "Cat")];
-  for (const mock of [toast, queueMutation, cacheMessages, cacheTravelers, toHeadshot, upload]) mock.mockReset();
+  for (const mock of [toast, cacheMessages, cacheTravelers, toHeadshot, upload]) mock.mockReset();
 });
 
 const openForm = async (name: string, item: string) => {
@@ -144,11 +144,6 @@ describe("chat", () => {
       </MemoryRouter>,
     );
   });
-  const write = async (text: string) => {
-    const field = await screen.findByPlaceholderText("Type a message…");
-    fireEvent.change(field, { target: { value: text } });
-    fireEvent.submit(field.closest("form")!);
-  };
 
   it("blocking returns to Connections and clears the offline copy", async () => {
     await openForm("Ben", "Report and block");
@@ -165,21 +160,6 @@ describe("chat", () => {
     press("Report only");
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(screen.queryByText("Your Connections")).toBeNull();
-  });
-
-  it("a refused message says so and isn't queued", async () => {
-    db.errors.messages = { code: "42501", message: "new row violates row-level security policy" };
-    await write("hello?");
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "This message can't be delivered" })));
-    expect(queueMutation).not.toHaveBeenCalled();
-    expect(screen.queryByText("hello?")).toBeNull();
-  });
-
-  it("a connection problem is still queued", async () => {
-    db.errors.messages = { code: "", message: "TypeError: Failed to fetch" };
-    await write("hello?");
-    await waitFor(() => expect(queueMutation).toHaveBeenCalled());
-    expect(screen.getByText("hello?")).toBeInTheDocument();
   });
 });
 

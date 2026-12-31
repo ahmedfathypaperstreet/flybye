@@ -22,13 +22,13 @@ interface LocationShare {
 interface Props {
   /** Other user's id in the conversation — used to show their share */
   otherUserId: string;
-  /** Default airport code to associate with the share (e.g. match.airport). */
-  defaultAirport: string | null;
+  /** The airport the signed-in user is at now, or null if they aren't at one. */
+  myAirport: string | null;
 }
 
 const HEARTBEAT_MS = 60_000;
 
-const LocationShareCard = ({ otherUserId, defaultAirport }: Props) => {
+const LocationShareCard = ({ otherUserId, myAirport }: Props) => {
   const { user } = useAuth();
   const { toast } = useToast();
   const online = useOnlineStatus();
@@ -131,7 +131,7 @@ const LocationShareCard = ({ otherUserId, defaultAirport }: Props) => {
 
   const persist = async (patch: Partial<LocationShare> & { is_active: boolean }) => {
     if (!user) return;
-    const airport = defaultAirport ?? myShare?.airport ?? "Unknown";
+    const airport = myAirport ?? myShare?.airport ?? "Unknown";
     setSaving(true);
     const payload = {
       user_id: user.id,
@@ -165,10 +165,11 @@ const LocationShareCard = ({ otherUserId, defaultAirport }: Props) => {
       });
       return;
     }
-    if (next && !defaultAirport && !myShare?.airport) {
+    // Not the airport of an earlier share: that may be from another trip.
+    if (next && !myAirport) {
       toast({
-        title: "Add an airport first",
-        description: "Set your current airport in your flights or profile.",
+        title: "Add your flight first",
+        description: "Your flight tells FlyBye which airport you're at.",
       });
       return;
     }
@@ -267,7 +268,7 @@ const LocationShareCard = ({ otherUserId, defaultAirport }: Props) => {
             <div className="w-9 h-9 rounded-lg bg-accent/20 flex items-center justify-center shrink-0">
               <MapPin className="w-4 h-4 text-accent-foreground" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <p className="text-sm font-display font-semibold text-foreground">
                 They're at {theirShare.airport}
                 {theirShare.terminal ? ` · Terminal ${theirShare.terminal}` : ""}

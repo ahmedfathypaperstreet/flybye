@@ -1,10 +1,14 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, Send, Lock } from "lucide-react";
+import { AlertCircle, ArrowLeft, Clock, Send, Lock } from "lucide-react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useVerificationStatus } from "@/hooks/useVerificationStatus";
+import { useMyAirport } from "@/hooks/useMyAirport";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { useOutbox } from "@/hooks/useOutbox";
+import { useUnread } from "@/hooks/useUnread";
 import Navbar from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,15 +16,26 @@ import { useToast } from "@/hooks/use-toast";
 import LocationShareCard from "@/components/LocationShareCard";
 import ReportBlockMenu from "@/components/ReportBlockMenu";
 import { cacheMessages, getCachedMessages } from "@/lib/offlineCache";
-import { queueMutation } from "@/lib/syncQueue";
+import {
+  discardMessages,
+  onQueueEvent,
+  retryMessage,
+  sendMessage,
+  type Message,
+  type OutgoingMessage,
+} from "@/lib/syncQueue";
 
-interface Message {
-  id: string;
-  conversation_id: string;
-  sender_id: string;
-  body: string;
-  created_at: string;
-}
+const MAX_LENGTH = 4000; // the database's limit
+const RETRY_MS = 15_000;
+
+/** Adds new and changed messages. Read stays read, even if an older answer arrives late. */
+const merge = (known: Message[], changes: Message[]) => {
+  const byId = new Map(known.map((m) => [m.id, m]));
+  for (const m of changes) {
+    byId.set(m.id, { ...m, read_at: m.read_at ?? byId.get(m.id)?.read_at ?? null });
+  }
+  return [...byId.values()].sort((x, y) => x.created_at.localeCompare(y.created_at));
+};
 
 interface ConversationInfo {
   id: string;
@@ -35,180 +50,202 @@ interface ConversationInfo {
 const Chat = () => {
   const { conversationId } = useParams<{ conversationId: string }>();
   const { user, loading: authLoading } = useAuth();
+  const userId = user?.id;
   const { verified } = useVerificationStatus();
+  const myAirport = useMyAirport({ orHome: false });
+  const online = useOnlineStatus();
+  const outbox = useOutbox(conversationId, userId);
+  const { refresh: refreshUnread } = useUnread();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversation, setConversation] = useState<ConversationInfo | null>(null);
   const [newMessage, setNewMessage] = useState("");
-  const [sending, setSending] = useState(false);
+  const [visible, setVisible] = useState(document.visibilityState !== "hidden");
   const [loading, setLoading] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const arrived = useRef<string[]>([]); // ids of messages that came in live
+  const [attempt, setAttempt] = useState(0); // goes up to try a failed request again
+
+  const add = useCallback((message: Message) => {
+    arrived.current.push(message.id);
+    setMessages((prev) => merge(prev, [message]));
+  }, []);
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/login");
   }, [user, authLoading, navigate]);
 
-  // Fetch conversation + other participant's profile, then mark read.
+  // Fetch conversation + other participant's profile; again when back online.
   useEffect(() => {
-    if (!user || !conversationId) return;
+    if (!userId || !conversationId || !online) return;
+    let cancelled = false;
+    let timer: number | undefined;
     const fetchConversation = async () => {
-      const { data: conv } = await supabase
+      const { data: conv, error } = await supabase
         .from("conversations")
         .select("id, user_a_id, user_b_id")
         .eq("id", conversationId)
         .maybeSingle();
 
+      // No answer doesn't mean there's no conversation.
+      if (cancelled) return;
+      if (error) {
+        timer = window.setTimeout(() => setAttempt((n) => n + 1), RETRY_MS);
+        return;
+      }
       if (!conv) {
+        cacheMessages(conversationId, []);
         toast({ title: "Conversation not found", variant: "destructive" });
         navigate("/matches");
         return;
       }
 
-      const otherId = conv.user_a_id === user.id ? conv.user_b_id : conv.user_a_id;
+      const otherId = conv.user_a_id === userId ? conv.user_b_id : conv.user_a_id;
       const { data: profile } = await supabase
         .from("profiles")
         .select("display_name, avatar_url, current_airport")
         .eq("id", otherId)
         .maybeSingle();
 
-      setConversation({ id: conv.id, otherId, otherProfile: profile });
-
-      // Mark the counterpart's messages as read.
-      supabase.rpc("mark_conversation_read", { conv: conversationId });
+      if (!cancelled) setConversation({ id: conv.id, otherId, otherProfile: profile });
     };
     fetchConversation();
-  }, [user, conversationId, navigate, toast]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [userId, conversationId, online, attempt, navigate, toast]);
 
-  // Fetch messages: hydrate from cache first, then refresh from network.
+  const fetchMessages = useCallback(async () => {
+    if (!conversationId || !navigator.onLine) return;
+    const before = arrived.current.length;
+    const { data } = await supabase
+      .from("messages")
+      .select("*")
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: false }); // the newest, if there are too many
+    if (!data) return;
+    // Anything else is gone, e.g. hidden by a block, unless it just came in.
+    const keep = new Set([...data.map((m) => m.id), ...arrived.current.slice(before)]);
+    setMessages((prev) => merge(prev, data).filter((m) => keep.has(m.id)));
+    if (!data.length) cacheMessages(conversationId, []);
+  }, [conversationId]);
+
+  // Show the offline copy first, then refresh from the network.
   useEffect(() => {
     if (!conversationId) return;
     let cancelled = false;
-
-    const fetchMessages = async () => {
-      // 1. Hydrate from IndexedDB immediately
-      const cached = await getCachedMessages<Message>(conversationId);
-      if (!cancelled && cached.length) {
-        setMessages(cached.sort((a, b) => a.created_at.localeCompare(b.created_at)));
+    (async () => {
+      const cached = (await getCachedMessages<Message>(conversationId))
+        // Older versions of the site also stored messages that weren't sent.
+        .filter((m) => !m.id.startsWith("pending-"));
+      if (cancelled) return;
+      if (cached.length) {
+        setMessages((prev) => merge(cached, prev));
         setLoading(false);
       }
-
-      // 2. Skip network when offline
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        setLoading(false);
-        return;
-      }
-
-      // 3. Refresh from network and cache
-      const { data } = await supabase
-        .from("messages")
-        .select("*")
-        .eq("conversation_id", conversationId)
-        .order("created_at", { ascending: true });
-      if (!cancelled && data) {
-        setMessages(data as Message[]);
-        cacheMessages(conversationId, data as Message[]);
-      }
-      setLoading(false);
-    };
-    fetchMessages();
+      await fetchMessages();
+      if (!cancelled) setLoading(false);
+    })();
     return () => {
       cancelled = true;
     };
-  }, [conversationId]);
+  }, [conversationId, fetchMessages]);
 
-  // Realtime subscription: append new inserts for this conversation.
+  useEffect(() => {
+    if (conversationId && messages.length) cacheMessages(conversationId, messages);
+  }, [conversationId, messages]);
+
+  // Live: new messages, and "read" on the ones already here.
   useEffect(() => {
     if (!conversationId) return;
+    const onChange = (payload: { new: unknown }) => add(payload.new as Message);
+    const filter = {
+      schema: "public",
+      table: "messages",
+      filter: `conversation_id=eq.${conversationId}`,
+    };
     const channel = supabase
       .channel(`messages:${conversationId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const incoming = payload.new as Message;
-          setMessages((prev) => {
-            // De-dupe: drop any optimistic placeholder from this sender and
-            // skip if we already have this id.
-            if (prev.some((m) => m.id === incoming.id)) return prev;
-            const withoutPending = prev.filter(
-              (m) =>
-                !(
-                  m.id.startsWith("pending-") &&
-                  m.sender_id === incoming.sender_id &&
-                  m.body === incoming.body
-                ),
-            );
-            const next = [...withoutPending, incoming].sort((a, b) =>
-              a.created_at.localeCompare(b.created_at),
-            );
-            cacheMessages(conversationId, next);
-            return next;
-          });
-          // Mark counterpart's incoming message read while the chat is open.
-          if (user && incoming.sender_id !== user.id) {
-            supabase.rpc("mark_conversation_read", { conv: conversationId });
-          }
-        },
-      )
-      .subscribe();
+      .on("postgres_changes", { event: "INSERT", ...filter }, onChange)
+      .on("postgres_changes", { event: "UPDATE", ...filter }, onChange)
+      .subscribe((status) => {
+        // Also after a lost connection: catch up on what was missed.
+        if (status === "SUBSCRIBED") fetchMessages();
+      });
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [conversationId, user]);
+  }, [conversationId, fetchMessages, add]);
 
-  // Auto-scroll to bottom
+  // A queued message was delivered.
+  useEffect(
+    () =>
+      onQueueEvent((e) => {
+        if (e.type !== "sent" || e.conversationId !== conversationId) return;
+        if (e.message) add(e.message);
+        else fetchMessages();
+      }),
+    [conversationId, fetchMessages, add],
+  );
+
+  // Is anyone looking? Messages only count as read if so.
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages]);
+    const onVisibility = () => {
+      const now = document.visibilityState === "visible";
+      setVisible(now);
+      if (now) fetchMessages();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [fetchMessages]);
+
+  // The newest one, so that a message arriving meanwhile is marked too.
+  const unreadId = messages.filter((m) => m.sender_id !== userId && !m.read_at).pop()?.id;
+  useEffect(() => {
+    if (!userId || !conversationId || !visible || !online || !unreadId) return;
+    let timer: number | undefined;
+    let cancelled = false;
+    (async () => {
+      const { error } = await supabase.rpc("mark_conversation_read", { conv: conversationId });
+      if (!error) {
+        refreshUnread();
+        fetchMessages();
+      } else if (!cancelled) {
+        timer = window.setTimeout(() => setAttempt((n) => n + 1), RETRY_MS);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [userId, conversationId, visible, online, unreadId, attempt, refreshUnread, fetchMessages]);
+
+  // Everything to show: delivered messages, then the ones still waiting.
+  const delivered = new Set(messages.map((m) => m.id));
+  const waiting = outbox.filter((m) => !delivered.has(m.id));
+
+  // Always show the newest message, and whether it was sent
+  const count = messages.length + waiting.length;
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+  }, [count]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMessage.trim() || !user || !conversationId || sending) return;
-
-    setSending(true);
     const body = newMessage.trim();
-    const payload = { conversation_id: conversationId, sender_id: user.id, body };
-
-    // Optimistically add message locally
-    const optimistic: Message = {
-      id: `pending-${Date.now()}`,
-      conversation_id: conversationId,
-      sender_id: user.id,
-      body,
-      created_at: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, optimistic]);
+    if (!body || !userId || !conversationId) return;
     setNewMessage("");
-
-    const offline = typeof navigator !== "undefined" && !navigator.onLine;
-    if (offline) {
-      await queueMutation({ kind: "message", payload });
-      setSending(false);
-      return;
-    }
-
-    const { error } = await supabase.from("messages").insert(payload);
-    if (error?.code === "42501") {
-      // The database refused it (e.g. there's a block): retrying won't help.
-      setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
-      toast({ title: "This message can't be delivered", variant: "destructive" });
-    } else if (error) {
-      // Network died → queue
-      await queueMutation({ kind: "message", payload });
-      toast({ title: "Saved — will send when online" });
-    }
-    setSending(false);
+    await sendMessage({ conversation_id: conversationId, sender_id: userId, body });
   };
 
   const handleBlocked = () => {
-    if (conversationId) cacheMessages(conversationId, []);
+    if (conversationId) {
+      cacheMessages(conversationId, []);
+      discardMessages(conversationId);
+    }
     navigate("/matches");
   };
 
@@ -219,7 +256,7 @@ const Chat = () => {
   const otherAirport = conversation?.otherProfile?.current_airport ?? null;
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="h-dvh bg-background flex flex-col">
       <Navbar />
 
       {/* Chat header */}
@@ -257,57 +294,45 @@ const Chat = () => {
       {/* Messages area */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto pt-[130px] pb-24 px-4"
+        className="flex-1 min-h-0 overflow-y-auto pt-[130px] pb-24 px-4"
       >
         <div className="container mx-auto max-w-2xl space-y-3">
           {conversation && (
             <LocationShareCard
               otherUserId={conversation.otherId}
-              defaultAirport={otherAirport}
+              myAirport={myAirport}
             />
           )}
           {loading ? (
             <div className="flex items-center justify-center py-16">
               <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
             </div>
-          ) : messages.length === 0 ? (
+          ) : count === 0 ? (
             <div className="text-center py-16">
-              <p className="text-muted-foreground text-sm">
+              <p className="text-muted-foreground text-sm [overflow-wrap:anywhere]">
                 No messages yet. Say hello to {otherName}! 👋
               </p>
             </div>
           ) : (
-            messages.map((msg) => {
-              const isMe = msg.sender_id === user.id;
-              return (
-                <motion.div
-                  key={msg.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={`flex ${isMe ? "justify-end" : "justify-start"}`}
-                >
-                  <div
-                    className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${
-                      isMe
-                        ? "bg-primary text-primary-foreground rounded-br-md"
-                        : "bg-secondary text-foreground rounded-bl-md"
-                    }`}
-                  >
-                    <p>{msg.body}</p>
-                    <p
-                      className={`text-[10px] mt-1 ${
-                        isMe ? "text-primary-foreground/60" : "text-muted-foreground"
-                      }`}
-                    >
-                      {new Date(msg.created_at).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </p>
-                  </div>
-                </motion.div>
-              );
-            })
+            <>
+              {messages.map((msg) => {
+                const isMe = msg.sender_id === user.id;
+                return (
+                  <Bubble key={msg.id} isMe={isMe} body={msg.body}>
+                    {new Date(msg.created_at).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                    {isMe && (msg.read_at ? " · Read" : " · Sent")}
+                  </Bubble>
+                );
+              })}
+              {waiting.map((msg) => (
+                <Bubble key={msg.id} isMe waiting body={msg.body}>
+                  <DeliveryStatus message={msg} online={online} />
+                </Bubble>
+              ))}
+            </>
           )}
         </div>
       </div>
@@ -324,9 +349,10 @@ const Chat = () => {
               onChange={(e) => setNewMessage(e.target.value)}
               placeholder="Type a message…"
               className="flex-1"
+              maxLength={MAX_LENGTH}
               autoComplete="off"
             />
-            <Button type="submit" size="icon" disabled={!newMessage.trim() || sending}>
+            <Button type="submit" size="icon" disabled={!newMessage.trim()} aria-label="Send">
               <Send className="w-4 h-4" />
             </Button>
           </form>
@@ -343,6 +369,86 @@ const Chat = () => {
         )}
       </div>
     </div>
+  );
+};
+
+const Bubble = ({
+  isMe,
+  waiting,
+  body,
+  children,
+}: {
+  isMe: boolean;
+  waiting?: boolean;
+  body: string;
+  children: React.ReactNode;
+}) => (
+  <motion.div
+    initial={{ opacity: 0, y: 8 }}
+    animate={{ opacity: 1, y: 0 }}
+    className={`flex ${isMe ? "justify-end" : "justify-start"}`}
+  >
+    <div
+      className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm ${
+        waiting
+          ? "bg-secondary text-foreground border border-dashed border-primary/50 rounded-br-md"
+          : isMe
+            ? "bg-primary text-primary-foreground rounded-br-md"
+            : "bg-secondary text-foreground rounded-bl-md"
+      }`}
+    >
+      {/* "anywhere" breaks long links and words that would leave the bubble. */}
+      <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+        {body}
+      </p>
+      <div
+        className={`text-[10px] mt-1 ${
+          isMe && !waiting ? "text-primary-foreground/60" : "text-muted-foreground"
+        }`}
+      >
+        {children}
+      </div>
+    </div>
+  </motion.div>
+);
+
+const DeliveryStatus = ({ message, online }: { message: OutgoingMessage; online: boolean }) => {
+  const remove = (
+    <button
+      type="button"
+      className="underline"
+      onClick={() => discardMessages(message.conversation_id, message.id)}
+    >
+      Delete
+    </button>
+  );
+  if (message.failed) {
+    return (
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <span className="flex items-center gap-1 text-destructive font-medium">
+          <AlertCircle className="w-3.5 h-3.5" />
+          Not delivered
+        </span>
+        <button type="button" className="underline" onClick={() => retryMessage(message)}>
+          Try again
+        </button>
+        {remove}
+      </span>
+    );
+  }
+  const sending = online && message.attempts === 0;
+  return (
+    <span className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${sending ? "" : "text-xs"}`}>
+      <span className="flex items-center gap-1">
+        <Clock className="w-3 h-3 shrink-0" />
+        {sending
+          ? "Sending…"
+          : online
+            ? "Not sent yet. Trying again…"
+            : "Not sent yet. Will send when you're back online"}
+      </span>
+      {!sending && remove}
+    </span>
   );
 };
 

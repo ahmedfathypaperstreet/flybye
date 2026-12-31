@@ -57,16 +57,18 @@ const SAFETY = [
   "migrations/20261231000000_two_way_blocks.sql",
   "migrations/20261231010000_fake_names.sql",
 ];
+const FLIGHTS = [
+  ...SAFETY,
+  "migrations/20261231020000_airport_time_zones.sql",
+  "migrations/20261231030000_flight_rules.sql",
+];
 const SCHEMAS = {
   before: BASE,
   beforeDiscover: VERIFICATION,
   beforeSafety: DISCOVER,
   beforeFlights: SAFETY,
-  migrations: [
-    ...SAFETY,
-    "migrations/20261231020000_airport_time_zones.sql",
-    "migrations/20261231030000_flight_rules.sql",
-  ],
+  beforeChat: FLIGHTS,
+  migrations: [...FLIGHTS, "migrations/20261231040000_chat_unread.sql"],
   fresh: ["apply_fresh.sql"],
 };
 

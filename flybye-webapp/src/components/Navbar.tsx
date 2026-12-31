@@ -4,9 +4,12 @@ import { LogOut, User, Handshake, Menu, X, Compass, Shield, MapPin, Plane } from
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import Logo from "@/components/Logo";
+import UnreadBadge from "@/components/UnreadBadge";
+import { useUnread } from "@/hooks/useUnread";
 
 const Navbar = () => {
   const { user, loading, signOut } = useAuth();
+  const { total: unread } = useUnread();
   const [open, setOpen] = useState(false);
   const location = useLocation();
 
@@ -55,7 +58,11 @@ const Navbar = () => {
                   to="/matches"
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${isActive("/matches") ? "text-primary" : "text-foreground hover:text-primary"}`}
                 >
-                  <Handshake className="w-4 h-4" />
+                  {/* On the icon, so the bar doesn't get wider. */}
+                  <span className="relative">
+                    <Handshake className="w-4 h-4" />
+                    <UnreadBadge count={unread} className="absolute -top-3 -left-3 min-w-4 h-4 px-1 text-[10px]" />
+                  </span>
                   Connections
                 </Link>
                 <Link
@@ -94,10 +101,11 @@ const Navbar = () => {
           {/* Mobile hamburger */}
           <button
             onClick={() => setOpen(!open)}
-            className="md:hidden p-2 rounded-lg text-foreground hover:text-primary transition-colors"
-            aria-label="Toggle menu"
+            className="relative md:hidden p-2 rounded-lg text-foreground hover:text-primary transition-colors"
+            aria-label={unread > 0 ? `Toggle menu, ${unread} unread` : "Toggle menu"}
           >
             {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {!open && <UnreadBadge count={unread} className="absolute -top-0.5 -right-1" />}
           </button>
         </div>
       </motion.nav>
@@ -183,6 +191,7 @@ const Navbar = () => {
                       >
                         <item.icon className="w-4 h-4" />
                         {item.label}
+                        {item.to === "/matches" && <UnreadBadge count={unread} className="ml-auto" />}
                       </Link>
                     ))}
                   </>

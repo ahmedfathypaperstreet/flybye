@@ -21,6 +21,8 @@ export interface QueuedMutation {
   payload: unknown;
   createdAt: number;
   attempts: number;
+  /** Refused by the server: kept to show the sender, not retried. */
+  failed?: boolean;
 }
 
 const DB_NAME = "flybye-offline";
@@ -150,26 +152,33 @@ export async function getCachedMessages<T = unknown>(
   }
 }
 
-// Mutation queue
+// Mutation queue. Without IndexedDB (some private windows) it lives in memory,
+// so that nothing is lost while the app stays open. Those ids are negative.
+const inMemory: QueuedMutation[] = [];
+let lastMemoryId = 0;
+
 export async function enqueueMutation(m: Omit<QueuedMutation, "id" | "createdAt" | "attempts">) {
+  const row: QueuedMutation = { ...m, createdAt: Date.now(), attempts: 0 };
   try {
     const db = await getDb();
-    await db.add("mutations", { ...m, createdAt: Date.now(), attempts: 0 });
+    await db.add("mutations", row);
   } catch {
-    /* noop */
+    inMemory.push({ ...row, id: --lastMemoryId });
   }
 }
 
 export async function getQueuedMutations(): Promise<QueuedMutation[]> {
   try {
     const db = await getDb();
-    return (await db.getAll("mutations")) as QueuedMutation[];
+    return [...((await db.getAll("mutations")) as QueuedMutation[]), ...inMemory];
   } catch {
-    return [];
+    return [...inMemory];
   }
 }
 
 export async function deleteMutation(id: number) {
+  const i = inMemory.findIndex((m) => m.id === id);
+  if (i >= 0) inMemory.splice(i, 1);
   try {
     const db = await getDb();
     await db.delete("mutations", id);
@@ -178,14 +187,21 @@ export async function deleteMutation(id: number) {
   }
 }
 
-export async function bumpMutationAttempts(id: number) {
+/** Saves a changed row. False if it was deleted in the meantime. */
+export async function updateMutation(row: QueuedMutation): Promise<boolean> {
+  const i = inMemory.findIndex((m) => m.id === row.id);
+  if (i >= 0) {
+    inMemory[i] = row;
+    return true;
+  }
   try {
     const db = await getDb();
-    const row = (await db.get("mutations", id)) as QueuedMutation | undefined;
-    if (!row) return;
-    row.attempts += 1;
-    await db.put("mutations", row);
+    const tx = db.transaction("mutations", "readwrite");
+    const exists = (await tx.store.getKey(row.id!)) !== undefined;
+    if (exists) await tx.store.put(row);
+    await tx.done;
+    return exists;
   } catch {
-    /* noop */
+    return false;
   }
 }

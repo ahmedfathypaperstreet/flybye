@@ -1,9 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MessageCircle, Compass } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useUnread } from "@/hooks/useUnread";
 import Navbar from "@/components/Navbar";
+import UnreadBadge from "@/components/UnreadBadge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate, Link } from "react-router-dom";
@@ -28,6 +30,8 @@ const Conversations = () => {
   const navigate = useNavigate();
   const [conversations, setConversations] = useState<ConversationWithProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const { counts } = useUnread();
+  const latest = useRef(0);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -37,7 +41,7 @@ const Conversations = () => {
 
   const fetchConversations = async () => {
     if (!user) return;
-    setLoading(true);
+    const request = ++latest.current;
 
     const { data, error } = await supabase
       .from("conversations")
@@ -45,6 +49,7 @@ const Conversations = () => {
       .or(`user_a_id.eq.${user.id},user_b_id.eq.${user.id}`)
       .order("last_message_at", { ascending: false, nullsFirst: false });
 
+    if (request !== latest.current) return;
     if (error) {
       toast({ title: "Error loading conversations", variant: "destructive" });
       setLoading(false);
@@ -94,14 +99,16 @@ const Conversations = () => {
       };
     });
 
+    if (request !== latest.current) return; // a newer request knows better
     setConversations(enriched);
     setLoading(false);
   };
 
+  // Again when the unread counts change: that means a new message, or a new order.
   useEffect(() => {
-    if (user) fetchConversations();
+    fetchConversations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [user?.id, counts]);
 
   if (authLoading || !user) return null;
 
@@ -161,12 +168,20 @@ const Conversations = () => {
                               .join(" · ")}
                           </p>
                         )}
-                        <p className="text-sm text-muted-foreground truncate mt-0.5">
+                        <p
+                          className={`text-sm truncate mt-0.5 ${
+                            counts[conv.id] ? "text-foreground font-semibold" : "text-muted-foreground"
+                          }`}
+                        >
                           {conv.lastMessage ?? "Start the conversation"}
                         </p>
                       </div>
 
-                      <MessageCircle className="w-5 h-5 text-muted-foreground shrink-0" />
+                      {counts[conv.id] ? (
+                        <UnreadBadge count={counts[conv.id]} />
+                      ) : (
+                        <MessageCircle className="w-5 h-5 text-muted-foreground shrink-0" />
+                      )}
                     </Link>
                   </motion.div>
                 ))}
